@@ -74,7 +74,7 @@ let
     "rustc" "trunk" "node" "npm" "pnpm" "yarn" "deno" "python3" "pip" "poetry"
     "make" "docker" "ssh" "rsync" "curl" "wget" "aws" "rclone" "ffmpeg" "mpv"
     "yt-dlp" "magick" "pandoc" "kitty" "firefox" "zeditor" "dolphin" "blender"
-    "freecad" "inkscape" "gimp" "krita" "darktable" "obs" "codex" "opencode"
+    "freecad" "inkscape" "gimp" "krita" "darktable" "colmap" "obs" "codex" "opencode"
     "upgrade" "update" "enter" "tree"
   ];
   commandHeads = builtins.concatStringsSep "|" (
@@ -234,7 +234,7 @@ map (rule: rule // { sessionStartOnly = true; }) (boundaryCleanup ++ [
   }
   {
     name = "shell-spoken-punctuation";
-    pattern = ''(?is)^\s*((?:git|rg|fd|ll|ls|cd|hx|htop|nvtop|nix|nixpkgs|cargo|rustc|rustup|npm|pnpm|yarn|node|npx|bun|deno|tsc|trunk|codex|droix|zathura|ssh|systemctl|journalctl|docker|curl|wget|bat|cat|mkdir|rm|cp|mv|z)\b.*)$'';
+    pattern = ''(?is)^\s*((?:git|rg|fd|ll|ls|cd|hx|htop|nvtop|nix|nixpkgs|cargo|rustc|rustup|npm|pnpm|yarn|node|npx|bun|deno|tsc|trunk|codex|colmap|droix|zathura|ssh|systemctl|journalctl|docker|curl|wget|bat|cat|mkdir|rm|cp|mv|z)\b.*)$'';
     replace = "$1";
     spokenPunctuation = "shell";
   }

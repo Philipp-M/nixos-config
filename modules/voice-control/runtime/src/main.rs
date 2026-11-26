@@ -524,7 +524,7 @@ fn normalize_spoken_punctuation(input: &str, shell: bool) -> String {
     let separators = SEPARATORS
         .get_or_init(|| Regex::new(r"(?i)[\s,]*\b(dot|under[ -]?score)\b[\s,]*").unwrap());
     let command_head = COMMAND_HEAD.get_or_init(|| Regex::new(
-        r"(?i)^(?:git\s+\S+|cargo(?:\s+\S+)?|nix(?:\s+(?:flake\s+)?\S+)?|rg|fd|ll|ls|cd|hx|zathura|bat|cat|mkdir|rm|cp|mv|z|droix|codex|npm|pnpm|yarn|node|npx|bun|deno|tsc|trunk|ssh|rsync|curl|wget)$"
+        r"(?i)^(?:git\s+\S+|cargo(?:\s+\S+)?|nix(?:\s+(?:flake\s+)?\S+)?|rg|fd|ll|ls|cd|hx|zathura|bat|cat|mkdir|rm|cp|mv|z|droix|codex|colmap|npm|pnpm|yarn|node|npx|bun|deno|tsc|trunk|ssh|rsync|curl|wget)$"
     ).unwrap());
     let mut dotted = String::new();
     let mut dot_end = 0;
@@ -3186,6 +3186,7 @@ mod tests {
             ("fine src", "fd src", "fine src"),
             ("hey lex file.rs", "hx file.rs", "hey lex file.rs"),
             ("drawX", "droix", "droix"),
+            ("core map", "colmap", "Colmap"),
             ("file dot rs", "file.rs", "file.rs"),
             ("label colon value", "label: value", "label: value"),
             ("snake underscore case", "snake_case", "snake_case"),
@@ -3293,6 +3294,8 @@ mod tests {
             );
             if process == "fish" {
                 for (input, expected) in [
+                    ("Call map double dash help", "colmap --help"),
+                    ("Carl Mapp dot", "colmap ."),
                     ("rg underscore", "rg _"),
                     ("git diff foo underscore bar dot rs", "git diff foo_bar.rs"),
                     ("z My underscore Project", "z my_project"),
@@ -3316,6 +3319,14 @@ mod tests {
                 }
             } else {
                 check(&snapshot, "zdot", "zdot", "zdot", "zdot");
+            }
+            let colmap = if process == "fish" {
+                "colmap"
+            } else {
+                "Colmap"
+            };
+            for input in ["Call map", "CORE MAP", "Carl Mapp", "Carl, Mapp"] {
+                check(&snapshot, input, colmap, colmap, colmap);
             }
             for input in [
                 "draw x",
@@ -3345,6 +3356,11 @@ mod tests {
                 check(&snapshot, input, "droix", "droix", "droix");
             }
             for (input, expected) in [
+                ("Use Call map and Carl Mapp.", "Use Colmap and Colmap."),
+                (
+                    "Keep recall map and core mapping.",
+                    "Keep recall map and core mapping.",
+                ),
                 ("Please open DROICS for me.", "Please open droix for me."),
                 (
                     "Ich arbeite mit Droic’s heute.",
