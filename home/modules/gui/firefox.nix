@@ -86,7 +86,11 @@
             # "permissions.default.shortcuts" = 2; # Don't steal my shortcuts!
             "privacy.donottrackheader.enabled" = true;
             "privacy.donottrackheader.value" = 1;
-            "privacy.firstparty.isolate" = true;
+            # Teams renews its session through an embedded Microsoft sign-in page.
+            # Dynamic partitioning supports an exception for that pair of origins.
+            "privacy.firstparty.isolate" = false;
+            "privacy.restrict3rdpartystorage.skip_list" =
+              "https://teams.cloud.microsoft,https://login.microsoftonline.com";
             "security.fileuri.strict_origin_policy" = false;
             "signon.rememberSignons" = false;
             "svg.context-properties.content.enabled" = true;
