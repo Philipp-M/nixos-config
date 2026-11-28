@@ -9,7 +9,8 @@ let
       name = "RealityScan-2.1.1.deb";
       sha256 = "sha256-2ClHuaPkQr1l5D/Y2kXDotp4ENAl2o30U+b3vZAoI3U=";
       message = ''
-        Add RealityScan-2.1.1.deb to the Nix store with:
+        Download the Linux installer from https://www.realityscan.com/linux,
+        then add it to the Nix store with:
 
           nix-store --add-fixed sha256 RealityScan-2.1.1.deb
       '';
@@ -25,6 +26,10 @@ let
       runHook preInstall
       mkdir -p $out
       cp -a opt usr $out/
+      # Debian's postinst normally installs this configuration. Without it,
+      # CrossOver loses its build metadata and bottle defaults.
+      cp $out/opt/realityscan/share/crossover/data/realityscan.conf \
+        $out/opt/realityscan/etc/realityscan.conf
       runHook postInstall
     '';
 
@@ -39,6 +44,22 @@ let
 
     extraBuildCommands = ''
       mkdir -p $out/opt/realityscan
+      # Debian uses a different SONAME for the same libpcap ABI.
+      ln -s ${lib.getLib pkgs.libpcap}/lib/libpcap.so.1 $out/usr/lib64/libpcap.so.0.8
+    '';
+
+    extraInstallCommands = ''
+      ln -s realityscan-cli $out/bin/realityscan
+      install -Dm644 ${pkgs.makeDesktopItem {
+        name = "realityscan";
+        desktopName = "RealityScan";
+        exec = "realityscan %F";
+        icon = "realityscan";
+        categories = [ "Graphics" "3DGraphics" ];
+        startupWMClass = "realityscan.exe";
+      }}/share/applications/realityscan.desktop $out/share/applications/realityscan.desktop
+      install -Dm644 ${realityscan-unwrapped}/opt/realityscan/share/icons/256x256/crossover.png \
+        $out/share/icons/hicolor/256x256/apps/realityscan.png
     '';
 
     extraBwrapArgs = [
@@ -49,11 +70,13 @@ let
 
     profile = ''
       export CX_ROOT=/opt/realityscan
-      export LD_LIBRARY_PATH="/run/opengl-driver/lib:/run/opengl-driver-32/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      export GI_TYPELIB_PATH="/usr/lib/girepository-1.0''${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+      export LD_LIBRARY_PATH="/run/opengl-driver/lib:/run/opengl-driver-32/lib:/usr/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     '';
 
     targetPkgs = pkgs: with pkgs; [
       alsa-lib
+      atk
       cups
       dbus
       desktop-file-utils
@@ -61,10 +84,12 @@ let
       freetype
       gdk-pixbuf
       glib
+      gobject-introspection
       gnutls
       gst_all_1.gst-plugins-base
       gst_all_1.gstreamer
       gtk3
+      harfbuzz
       krb5
       liberation_ttf
       libgphoto2
@@ -79,14 +104,12 @@ let
       pango
       pcsclite
       perl
-      python3
-      python3Packages.dbus-python
-      python3Packages.pycairo
-      python3Packages.pygobject3
+      (python3.withPackages (ps: [ ps.dbus-python ps.pycairo ps.pygobject3 ]))
       sensible-utils
       systemd
       vte
       vulkan-loader
+      wayland
       xdg-utils
       libx11
       libxcomposite
@@ -96,6 +119,7 @@ let
       libxi
     ];
   };
+
 in
 {
   imports = [
