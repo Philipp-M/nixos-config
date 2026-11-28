@@ -373,6 +373,22 @@ in
           ];
         };
 
+        claude = {
+          priority = 85;
+          match = {
+            overview = false;
+            process = "^claude$";
+          };
+          transforms = [
+            {
+              name = "slash-command";
+              pattern = ''(?i)^\s*(status|usage|model|permissions|review|compact|diff|mcp|help|new|resume|fork|init|feedback|quit|clear|context|config|settings|memory|plan|tasks|agents|doctor|cost|copy|rewind|branch|effort|plugin)[.!?]?\s*$'';
+              replace = "/$1\n";
+              lowercase = true;
+            }
+          ];
+        };
+
         helix = {
           priority = 80;
           match = {
@@ -556,6 +572,16 @@ in
           };
 
           context = "The user is dictating into Codex.";
+        };
+
+        claude = {
+          priority = 85;
+          match = {
+            overview = false;
+            process = "^claude$";
+          };
+
+          context = "The user is dictating into Claude Code.";
         };
 
         helix = {
@@ -1005,6 +1031,7 @@ in
     unzip
     b3sum
     inputs.llm-agents.packages.${system}.codex
+    inputs.llm-agents.packages.${system}.claude-code
     inputs.llm-agents.packages.${system}.opencode
     yq
     jaq

@@ -290,6 +290,7 @@
 
     home.packages = [
       (pkgs.writeShellScriptBin "feh" "${pkgs.feh}/bin/feh --conversion-timeout 5 \"$@\"")
+      pkgs.libnotify
     ];
 
     xdg = {

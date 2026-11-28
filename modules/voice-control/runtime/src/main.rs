@@ -2444,18 +2444,30 @@ mod tests {
             ("git to the switch", "git switch"),
             ("GIT TO THE SWITCH.", "git switch"),
             ("get to the switched MyBranch", "git switch MyBranch"),
-            ("git to,the.switch,--detach main", "git switch --detach main"),
-            ("git to the switch--create MyBranch", "git switch --create MyBranch"),
+            (
+                "git to,the.switch,--detach main",
+                "git switch --detach main",
+            ),
+            (
+                "git to the switch--create MyBranch",
+                "git switch --create MyBranch",
+            ),
             ("guitar switch", "git switch"),
             ("GUITAR SWITCH.", "git switch"),
             ("guitar.switch,--detach main", "git switch --detach main"),
-            ("guitar switch --create MyBranch", "git switch --create MyBranch"),
+            (
+                "guitar switch --create MyBranch",
+                "git switch --create MyBranch",
+            ),
             ("git a switch", "git switch"),
             ("GIT A SWITCH.", "git switch"),
             ("git a switch MyBranch", "git switch MyBranch"),
             ("get a switched MyBranch", "git switch MyBranch"),
             ("git a,switch,--detach main", "git switch --detach main"),
-            ("git a switch--create MyBranch", "git switch --create MyBranch"),
+            (
+                "git a switch--create MyBranch",
+                "git switch --create MyBranch",
+            ),
             ("git to the switch guitar switch git a switch", "git switch"),
             ("Git come with me.", "git commit"),
             ("Get this.", "git diff"),
@@ -3227,6 +3239,7 @@ mod tests {
             ("kitty", "fish"),
             ("firefox", "firefox"),
             ("kitty", "codex"),
+            ("kitty", "claude"),
             ("kitty", "hx"),
         ] {
             snapshot.focused.app_id = Some(app.into());
@@ -3484,9 +3497,34 @@ mod tests {
                 check(&snapshot, sentence, sentence, sentence, sentence);
             }
         }
+        snapshot.focused.app_id = Some("kitty".into());
+        snapshot.processes = vec![super::ProcessInfo {
+            name: "claude".into(),
+            foreground: true,
+        }];
+        for (input, expected) in [
+            ("Status.", "/status"),
+            ("context", "/context"),
+            ("plan", "/plan"),
+        ] {
+            let body = serde_json::to_vec(&json!({
+                "messages": [{"role": "user", "content": format!("Selected text:\n{input}\n\nInstruction: dictate")}],
+                "dictation": {"wholeSession": true, "sessionStart": true, "language": "en"}
+            })).unwrap();
+            let result = super::apply_transform(&config, &snapshot, &body)
+                .unwrap()
+                .unwrap();
+            assert_eq!(result.output, expected);
+            assert!(result.submit);
+        }
         // A command phrase is prose outside the terminal, including Codex/Helix
         // hosted inside a terminal (their higher-priority modes take precedence).
-        for (app, process) in [("firefox", "firefox"), ("kitty", "codex"), ("kitty", "hx")] {
+        for (app, process) in [
+            ("firefox", "firefox"),
+            ("kitty", "codex"),
+            ("kitty", "claude"),
+            ("kitty", "hx"),
+        ] {
             snapshot.focused.app_id = Some(app.into());
             snapshot.processes = vec![super::ProcessInfo {
                 name: process.into(),
