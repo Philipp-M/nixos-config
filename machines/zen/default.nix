@@ -101,11 +101,10 @@ in
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
     ../../configuration.nix
+    (import ../../secrets/nix-expressions/zen.nix { inherit persistent; })
     ../../modules/gpu-unlock.nix
     ./audio
   ];
-
-  nixpkgs.overlays = import ../../secrets/nix-expressions/zen-overlays.nix;
 
   hardware = {
     cpu.amd.updateMicrocode = true;
@@ -127,6 +126,7 @@ in
   };
 
   virtualisation.docker.enableNvidia = true;
+
   boot = {
     initrd.availableKernelModules = [ "nvme" "xhci_pci" "ahci" "usbhid" "uas" "sd_mod" ];
     kernel.sysctl."vm.swappiness" = lib.mkForce 1;
