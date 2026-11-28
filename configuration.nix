@@ -1001,6 +1001,7 @@ in
 
     # TERMINAL/CLI
     awscli2
+    (callPackage ./packages/s7cmd.nix { })
     fasd
     fzf
     file
@@ -1053,6 +1054,23 @@ in
     realesrgan-ncnn-vulkan
     pitivi
     rembg
+    (pkgs.buildNpmPackage {
+      pname = "splat-transform";
+      version = "3.10.3";
+      src = pkgs.fetchFromGitHub {
+        owner = "playcanvas";
+        repo = "splat-transform";
+        rev = "4f90012be983078010d631fa0572baa99d5c1965";
+        hash = "sha256-qfn28LsJW9hLCxNS5A3h6wNZHZ/VkqrvpzHjlxaDi0w=";
+
+        postFetch = ''
+          ${pkgs.lib.getExe pkgs.npm-lockfile-fix} -r $out/package-lock.json
+        '';
+      };
+      nodejs = pkgs.nodejs_22;
+      npmDepsFetcherVersion = 2;
+      npmDepsHash = "sha256-RyPZ/KOpB7lxeCqMvAt+bhzBFn3p8hvBlQg6vZ+NdlA=";
+    })
 
     # GIS
     LAStools
