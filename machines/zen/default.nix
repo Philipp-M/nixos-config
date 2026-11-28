@@ -173,23 +173,22 @@ in
       fsType = "xfs";
       neededForBoot = true;
     };
-    # impermanence tries to unmount /nix, thus manually bind mount it here
-    "/nix" = {
-      device = "${persistent}/nix/";
-      fsType = "none";
-      options = [ "bind" ];
-      depends = [ "${persistent}" ];
-      neededForBoot = true;
+    "/nix/var/nix/builds" = {
+      device = "none";
+      fsType = "tmpfs";
+      options = [ "defaults" "mode=755" ];
+      depends = [ "/nix" ];
     };
     "/boot" = { device = "/dev/disk/by-uuid/90D9-9D03"; fsType = "vfat"; };
     # impermanence doesn't support yet direct bind mounts (without the path prefix on the persistent device)
-    "/home/philm/Music" = { device = "/tank/media/Music"; fsType = "none"; options = [ "bind" ]; depends = [ "/tank/media" ]; };
+    "/home/philm/Music" = { device = "/data/media/Music"; fsType = "none"; options = [ "bind" ]; depends = [ "/data/media" ]; };
     "/data/games" = { device = "data/games"; fsType = "zfs"; neededForBoot = true; };
     "/data/media" = { device = "data/media"; fsType = "zfs"; };
+    "/data/datasets" = { device = "data/datasets"; fsType = "zfs"; };
     "/data/backup" = { device = "data/backup"; fsType = "zfs"; };
     "/data/audio" = { device = "data/audio"; fsType = "zfs"; };
     "/data/photos" = { device = "data/photos"; fsType = "zfs"; };
-    "/tank/media" = { device = "tank/media"; fsType = "zfs"; neededForBoot = true; };
+    # "/tank/media" = { device = "tank/media"; fsType = "zfs"; neededForBoot = true; };
     "/home/philm/Photos" = { device = "/data/photos"; fsType = "none"; options = [ "bind" ]; depends = [ "/data/photos" ]; };
     # root on tmpfs
     "/" = { device = "none"; fsType = "tmpfs"; options = [ "defaults" "size=64G" "mode=755" ]; };
@@ -200,6 +199,7 @@ in
   environment.persistence."${persistent}" = {
     hideMounts = true;
     directories = [
+      "/nix"
       "/var/log"
       "/var/lib/nixos"
       "/var/lib/blueman"
@@ -286,11 +286,14 @@ in
         ".config/Renoise"
         ".config/REAPER"
         ".config/Ryujinx"
+        ".config/unity3d/velocidrone"
         ".config/loopers"
         ".config/tree-sitter"
         ".config/obs-studio"
+        ".config/teamviewer"
         ".config/chatgpt"
         ".local/share/mpd"
+        ".local/share/easyeffects"
         ".local/share/rofi"
         ".local/share/flatpak"
         ".local/share/zathura"
@@ -301,11 +304,14 @@ in
         ".local/share/fish"
         ".local/share/zoxide"
         ".local/share/chatgpt"
+        ".local/share/teamviewer15"
         ".local/share/TelegramDesktop"
         ".local/share/Midinous"
+        ".local/share/velocidrone"
         ".local/state/wireplumber"
         ".local/state/cosmic-comp"
         ".BitwigStudio"
+        ".cache/TeamViewer"
         ".cache/nix" # avoid unnecessary fetching
         ".cache/nvidia" # avoid unnecessary computation
         ".cache/Google" # Android studio takes a long time otherwise
@@ -313,6 +319,7 @@ in
         ".cache/pop-launcher"
         ".cache/fontconfig"
         ".gradle"
+        ".realityscan"
         ".android"
         ".var/app"
         ".vst"
