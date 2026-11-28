@@ -43,30 +43,24 @@
             }
           '';
           settings = {
-            "beacon.enabled" = false;
             "browser.safebrowsing.appRepURL" = "";
-            "browser.send_pings" = false;
             "browser.startup.page" = 3;
             "browser.fullscreen.autohide" = false;
-            "browser.tabs.closeWindowWithLastTab" = true;
             "browser.tabs.tabMinWidth" = 30;
             "browser.urlbar.speculativeConnect.enabled" = false;
             "devtools.theme" = "${config.theme.base16.kind}";
             "dom.battery.enabled" = false;
-            "dom.event.clipboardevents.enabled" = true;
             "dom.webgpu.enabled" = true;
             "extensions.pocket.enabled" = false;
             "general.smoothScroll" = false;
             "geo.enabled" = false;
             "gfx.webrender.all" = true;
             "gfx.webrender.precache-shaders" = true;
-            "gfx.webrender.compositor" = true;
-            # "gfx.webrender.compositor.force-enabled" = true;
+            "gfx.webrender.compositor.force-enabled" = true;
             "gfx.webrender.program-binary-disk" = true;
             "layout.css.devPixelsPerPx" = "1.25";
             "media.gpu-process-decoder" = true;
             "media.ffmpeg.vaapi.enabled" = true;
-            "media.rdd-ffmpeg.enabled" = true;
             "media.hardware-video-decoding.force-enabled" =
               lib.mkIf config.modules.gui.firefox.nvidiaHardwareDecoding true;
             "gfx.x11-egl.force-enabled" =
@@ -79,16 +73,12 @@
             "network.IDN_show_punycode" = true;
             "network.allow-experiments" = false;
             "network.dns.disablePrefetch" = true;
-            "network.http.referer.XOriginPolicy" = 2;
-            "network.http.referer.XOriginTrimmingPolicy" = 2;
-            "network.http.referer.trimmingPolicy" = 1;
             "network.prefetch-next" = false;
             # "permissions.default.shortcuts" = 2; # Don't steal my shortcuts!
             "privacy.donottrackheader.enabled" = true;
             "privacy.donottrackheader.value" = 1;
             # Teams renews its session through an embedded Microsoft sign-in page.
             # Dynamic partitioning supports an exception for that pair of origins.
-            "privacy.firstparty.isolate" = false;
             "privacy.restrict3rdpartystorage.skip_list" =
               "https://teams.cloud.microsoft,https://login.microsoftonline.com";
             "security.fileuri.strict_origin_policy" = false;
