@@ -148,7 +148,11 @@ in
     extraModulePackages = [ config.boot.kernelPackages.zenpower ];
     kernelModules = [ "kvm-amd" "snd-seq" "snd-rawmidi" "snd-virmidi" ];
     blacklistedKernelModules = [ "snd-pcsp" "snd-hda-intel" ]; # don't use anything else than the audio interface, this just adds up noise...
-    loader.systemd-boot.consoleMode = "max";
+    loader.systemd-boot = {
+      consoleMode = "max";
+      memtest86.enable = true;
+    };
+
     # Bluetooth
     extraModprobeConfig = ''
       options bluetooth disable_ertm=1
