@@ -851,7 +851,8 @@ in
 
   programs.gnupg.agent = {
     enable = true;
-    pinentryPackage = pkgs.pinentry-tty;
+    enableExtraSocket = true;
+    pinentryPackage = pkgs.pinentry-rofi;
     settings = {
       default-cache-ttl = 604800;
       max-cache-ttl = 604800;
