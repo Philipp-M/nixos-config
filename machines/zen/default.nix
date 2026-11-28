@@ -102,6 +102,7 @@ in
     (modulesPath + "/installer/scan/not-detected.nix")
     ../../configuration.nix
     ../../modules/gpu-unlock.nix
+    ./audio
   ];
 
   nixpkgs.overlays = import ../../secrets/nix-expressions/zen-overlays.nix;
@@ -109,7 +110,11 @@ in
   hardware = {
     cpu.amd.updateMicrocode = true;
     enableRedistributableFirmware = true;
-    bluetooth.enable = true;
+    bluetooth = {
+      enable = true;
+      powerOnBoot = true;
+      settings.General.Name = config.networking.hostName;
+    };
     xpadneo.enable = true;
     nvidia = {
       gpuUnlock = {
@@ -375,63 +380,6 @@ in
   services.blueman.enable = true;
 
 
-  services.pipewire = {
-    extraConfig = {
-      pipewire."92-low-latency" = {
-        "context.properties" = {
-          "default.clock.rate" = 192000;
-          "default.clock.quantum" = 1024;
-          "default.clock.min-quantum" = 32;
-          "default.clock.max-quantum" = 8192;
-        };
-        "context.modules" = [
-          {
-            "name" = "libpipewire-module-rt";
-            "args" = {
-              "rt.prio" = 88;
-              "rlimits.enabled" = true;
-              "rtportal.enabled" = true;
-              "rtkit.enabled" = true;
-            };
-            "flags" = [ "ifexists" "nofail" ];
-          }
-          { "name" = "libpipewire-module-portal"; }
-          { "name" = "libpipewire-module-spa-node-factory"; }
-          { "name" = "libpipewire-module-link-factory"; }
-        ];
-      };
-      jack."92-low-latency" = {
-        "jack.properties" = {
-          "rt.prio" = 88;
-          "node.latency" = "1024/192000";
-          "jack.show-monitor" = true;
-          "jack.merge-monitor" = true;
-          "jack.show-midi" = true;
-          "jack.fix-midi-events" = true;
-        };
-      };
-    };
-
-    wireplumber.configPackages = [
-      (pkgs.writeTextDir "share/wireplumber/wireplumber.conf.d/50-ultralite-pro-audio-176khz-alsa.conf" ''
-        monitor.alsa.rules = [ {
-          matches = [ { device.name = "alsa_card.usb-MOTU_UltraLite-mk5_UL5LFF562C-00" } ]
-          actions = {
-            update-props = {
-              api.alsa.use-acp = true,
-              api.alsa.use-ucm = false,
-              api.alsa.period-size = 1024,
-              api.acp.probe-rate = 192000,
-              api.acp.auto-profile = false
-              api.acp.pro-channels = 10,
-              device.profile = "pro-audio"
-            }
-          }
-        } ]
-      '')
-    ];
-  };
-
   # ZFS related
   services.zfs.autoScrub = {
     interval = "Sun *-*-01..07 02:00:00";
@@ -555,6 +503,7 @@ in
     (import ../../secrets/nix-expressions/toggle-light.nix { inherit pkgs; })
     (import ../../secrets/nix-expressions/toggle-bright-light.nix { inherit pkgs; })
     qjackctl
+    roomeqwizard
     libjack2
     guitarix
     lingot
