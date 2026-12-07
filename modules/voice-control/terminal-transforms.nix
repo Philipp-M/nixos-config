@@ -14,10 +14,11 @@ let
     pattern = ''(?i)^\s*(?:${aliases})(?:[.!?,;]*\s+(?:${aliases}))*[.,]?\s+([\s\S]+)$'';
     replace = "${name} $1";
   };
-  gitHeads = ''(?:git|get|kit|good|did|gitt|kid|kids|kidz|skip|skid|skit)'';
-  git = ''${gitHeads}[.,]?\s+'';
-  gitDiffWord = ''(?:different|diff|dif|div|def|tiff|dev|this|there)'';
-  gitDiffFiller = ''(?:a|the|that|to)(?:\s+|[.,]+\s*)'';
+  gitHeads = ''(?:git|get|kit|good|did|gitt|gitz|kid|kids|kidz|skip|skid|skit)'';
+  gitSeparator = ''(?:\s+|[.,]+\s*)'';
+  git = ''${gitHeads}${gitSeparator}'';
+  gitTo = ''to${gitSeparator}(?:the${gitSeparator})?'';
+  gitFiller = ''(?:${gitTo}|(?:a|the|that)${gitSeparator})'';
   nix = ''(?:nix|nick['’]?s|nicks|next|mix|nyx|nixs|nx)[,]?\s+'';
   cargo = ''(?:cargo|kargo|car\s+go|kind\s+of|car\s+golf|cargolf|caggle)\s+'';
   droixName = ''d['’‘]?r['’‘]?o['’‘]?i['’‘]?(?:c['’‘]?s|x)'';
@@ -29,27 +30,60 @@ let
   # Read only the declarations; importing this attrset never fetches its inputs.
   flakeInputs = builtins.attrNames (import ../../flake.nix).inputs;
   knownFlakeInput = builtins.concatStringsSep "|" flakeInputs;
-  gitCommands = [
-    "diff" "status" "c" "commit" "add" "log" "show" "fetch" "pull" "push"
-    "branch" "switch" "checkout" "merge" "rebase" "stash" "restore" "reset"
-    "cherry-pick" "clone" "remote" "tag" "bisect" "worktree" "submodule"
-    "lfs" "pushall" "diffd" "difff"
-  ];
-  gitAlias = subcommand:
-    if subcommand == "commit" then ''(?:${git}(?:commit(?:ted)?|kommit|komit|com\s+mit|come\s+with\s+me)|commit|kommit|komit)''
-    else if subcommand == "diff" then ''${git}(?:${gitDiffFiller})?${gitDiffWord}''
-    else if subcommand == "log" then ''${git}(?:log(?:ger)?|longer|luck)''
-    else if subcommand == "add" then ''${git}(?:add|and)''
-    else if subcommand == "pull" then ''${git}(?:(?:a|the)(?:\s+|[.,]+\s*))?pull''
-    else if subcommand == "push" then ''${git}(?:(?:the|to)(?:\s+|[.,]+\s*))?(?:push|pushed)''
-    else if subcommand == "switch" then ''(?:${git}(?:(?:to(?:\s+|[.,]+\s*)(?:the(?:\s+|[.,]+\s*))?|a(?:\s+|[.,]+\s*)))?|guitar(?:\s+|[.,]+\s*))switch(?:ed)?''
-    else if subcommand == "status" then ''${git}(?:status|started)''
-    else if subcommand == "c" then ''${git}(?:c|see(?:\s+you)?|to\s+see(?:\s+you)?)''
-    else if subcommand == "clone" then ''${git}(?:clone[d]?|the\s+clone|club|clear)''
-    else if subcommand == "checkout" then ''${git}check[\s-]*out''
-    else if subcommand == "rebase" then ''${git}re[\s-]*base''
-    else if subcommand == "cherry-pick" then ''${git}cherry[\s-]*pick''
-    else "${git}${subcommand}";
+  gitCommands = {
+    add = { words = "add|and"; variants = "added|adds"; };
+    bisect.variants = "bisected|bisects";
+    branch.variants = "branched|branches";
+    c.words = ''c|see(?:\s+you)?'';
+    checkout = { words = ''check[\s.,-]*out''; variants = ''check(?:ed|s)[\s.,-]*out|checkouts''; };
+    cherry-pick = { words = ''cherry[\s.,-]*pick''; variants = ''cherry[\s.,-]*pick(?:ed|s)''; };
+    clone = { words = ''cloned?|club|clear''; variants = "clones"; };
+    commit = {
+      words = ''commit(?:ted)?|kommit|komit|com\s+mit|come\s+with\s+me'';
+      variants = "commits";
+      alternate = "commit|kommit|komit";
+    };
+    diff = { words = "different|diff|dif|div|def|tiff|dev|this|there"; variants = "diffed|diffs"; };
+    diffd = {};
+    difff = {};
+    fetch.variants = "fetched|fetches";
+    lfs = {};
+    log = { words = "log(?:ger)?|longer|luck"; variants = "logged|logs"; };
+    merge.variants = "merged|merges";
+    pull = { variants = "pulled|pulls|pulse|poll"; };
+    push = { words = "push|pushed"; variants = "pushes"; };
+    pushall = {};
+    rebase = { words = ''re[\s.,-]*base''; variants = ''re[\s.,-]*base[ds]''; };
+    remote.variants = "remotes";
+    reset.variants = "resets";
+    restore.variants = "restored|restores";
+    show.variants = "showed|shown|shows";
+    stash.variants = "stashed|stashes";
+    status = { words = "status|started"; variants = "statuses"; };
+    submodule.variants = "submodules";
+    switch = {
+      words = "switch(?:ed)?";
+      variants = "switches";
+      alternate = ''guitar${gitSeparator}switch(?:ed)?'';
+    };
+    tag.variants = "tagged|tags";
+    worktree.variants = "worktrees";
+  };
+  gitCommandNames = builtins.attrNames gitCommands;
+  gitAliases = builtins.mapAttrs (name: { words ? name, variants ? null, alternate ? null }:
+    let
+      regular = ''${git}${gitFiller}?(?:${words})'';
+      pattern = variantPrefix: ''(?:${builtins.concatStringsSep "|" (
+        [ regular ]
+        ++ (if alternate == null then [] else [ alternate ])
+        ++ (if variants == null then [] else [ ''${variantPrefix}(?:${variants})'' ])
+      )})'';
+    in {
+      complete = pattern ''${git}${gitFiller}?'';
+      # With arguments, require git/get or a filler for these variants.
+      # For example, "kid pushes the door" can be ordinary speech.
+      arguments = pattern ''(?:(?:git|get)${gitSeparator}${gitFiller}?|${git}${gitFiller})'';
+    }) gitCommands;
   tools = [
     { name = "zathura"; aliases = ''(?:[sz]ath?ura|[sz]ath?oura)''; }
     { name = "droix"; aliases = ''(?:droix|strikes|strokes)''; }
@@ -84,18 +118,22 @@ let
       "bun" "tsc" "rustup"
     ]
   );
-  subcommands = builtins.concatStringsSep "|" (gitCommands ++ [
-    "committed" "switched" "different" "dif" "div" "def" "tiff" "this" "there" "logger" "longer" "luck" "the" "and" "pushed" "cloned" "flake" "update" "check" "build" "develop"
+  subcommands = builtins.concatStringsSep "|" (gitCommandNames ++ [
+    "the" "flake" "update" "check" "build" "develop"
     "shell" "run" "eval" "fmt" "lock" "test" "clippy" "clean" "doc" "install"
     "remove" "bench" "publish" "metadata" "tree" "dev" "exec" "dlx"
+  ]);
+  gitArgumentHeads = builtins.concatStringsSep "|" (map (alias: alias.arguments) (builtins.attrValues gitAliases));
+  nestedGitHeads = builtins.concatStringsSep "|" (map (name: gitAliases.${name}.arguments) [
+    "remote" "stash" "worktree" "submodule" "bisect"
   ]);
   # Only command grammar boundaries, not punctuation inside argument tokens.
   boundaryCleanup = builtins.concatMap (depth:
     let
       managers = "${gitHeads}|nix|nicks|next|nyx|mix|cargo|kargo|npm|pnpm|yarn|bun|docker|gh|rustup";
       prefix = if depth == 0 then ''(\s*(?:${commandHeads}))''
-        else if depth == 1 then ''(\s*(?:${managers})\s+(?:${subcommands}))''
-        else ''(\s*(?:(?:(?:nix|nicks|next|nyx)\s+flake|${gitHeads}\s+(?:remote|stash|worktree|submodule|bisect))\s+(?:${subcommands})|${gitAlias "diff"}|${gitAlias "pull"}|${gitAlias "push"}|${gitAlias "switch"}))'';
+        else if depth == 1 then ''(\s*(?:${gitArgumentHeads}|(?:${managers})\s+(?:${subcommands})))''
+        else ''(\s*(?:(?:nix|nicks|next|nyx)\s+flake|${nestedGitHeads})\s+(?:${subcommands}))'';
     in [
       {
         name = "command-comma-${toString depth}";
@@ -141,22 +179,22 @@ map (rule: rule // { sessionStartOnly = true; }) (boundaryCleanup ++ [
   (command "git diff" ''${git}the\s+fuck\s+out\s+of\s+here'')
   (command "nix flake update" nixFlakeUpdate)
   (withArguments "nix flake update" nixFlakeUpdate)
-  (command "git add ." ''${gitAlias "add"}\s+(?:dot|punkt)'' )
-  (command "git c -a" ''${gitAlias "c"}\s+(?:dash|minus)\s+a'' )
-  (command "git commit -a" ''${gitAlias "commit"}\s+(?:dash|minus)\s+a'' )
+  (command "git add ." ''${gitAliases.add.arguments}\s+(?:dot|punkt)'')
+  (command "git c -a" ''${gitAliases.c.arguments}\s+(?:dash|minus)\s+a'')
+  (command "git commit -a" ''${gitAliases.commit.arguments}\s+(?:dash|minus)\s+a'')
   {
     name = "git-commit-spoken-message-option";
-    pattern = ''(?i)^\s*${gitAlias "commit"}\s+(?:dash|minus)\s+m\s+(.+)$'';
+    pattern = ''(?i)^\s*${gitAliases.commit.arguments}\s+(?:dash|minus)\s+m\s+(.+)$'';
     replace = "git commit -m $1";
   }
 ]
 ++ (map (sub: {
   name = "attached-git-${sub}-option";
-  pattern = ''(?i)^\s*${gitAlias sub}(-{1,2}[a-z])'';
+  pattern = ''(?i)^\s*${gitAliases.${sub}.arguments}(-{1,2}[a-z])'';
   replace = "git ${sub} $1";
-}) gitCommands)
-++ (map (sub: command "git ${sub}" (gitAlias sub)) gitCommands)
-++ (map (sub: withArguments "git ${sub}" (gitAlias sub)) gitCommands)
+}) gitCommandNames)
+++ (map (sub: command "git ${sub}" gitAliases.${sub}.complete) gitCommandNames)
+++ (map (sub: withArguments "git ${sub}" gitAliases.${sub}.arguments) gitCommandNames)
 ++ (map (sub: command "nix ${sub}" "${nix}${sub}") nixCommands)
 ++ (map (sub: withArguments "nix ${sub}" "${nix}${sub}") nixCommands)
 ++ [

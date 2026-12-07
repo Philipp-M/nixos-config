@@ -112,14 +112,11 @@ Git prefixes also accept `kid`/`kids`/`kidz` (`kid push` → `git push`) and
 alone or before known subcommands. `diff` accepts `different`, `div`, `def`,
 `tiff`, and `dev`: `good. def`, `kids. diff`, `kidz def`, `good. tiff`, and `good dev` all
 become `git diff`. `Git logger`, `git longer`, and `good luck` become `git log`.
-Recognition-added `a`/`the`/`that`/`to` before a diff variant are also accepted:
-`git a diff`, `git the diff`, `git that div`, and `git to diff` → `git diff`,
-including flags and file arguments.
-`git a pull` and `git the pull` → `git pull`, including remote/branch arguments
-and attached flags.
-`git to push` → `git push`, also with remote/branch arguments and flags.
-`git committed` → `git commit`, including flags, file arguments, and spoken
-message options; quoted commit messages retain their text and casing.
+All configured Git subcommands accept recognition-added `a`, `the`, `that`,
+`to`, or `to the` after the Git prefix. Common past-tense and plural forms map to the base command.
+`get to pull`, `git pulled`, `git pulls`, and `git a pulse` all become `git pull`.
+`git committed` and `git commits` become `git commit`. The corrections also
+apply with flags, file and branch arguments, and spoken message options.
 `git switched`, `git to switch`, `git to the switch`, `git a switch`, and
 `guitar switch` → `git switch`, including branch arguments and flags.
 `git there` also means `git diff`. The exact complete utterance
