@@ -124,7 +124,6 @@ in
         { directory = ".local/share/keyrings"; mode = "0700"; }
         ".codex"
         ".claude"
-        ".config/blender"
         ".config/calibre"
         ".config/cantata"
         ".config/Cantata"

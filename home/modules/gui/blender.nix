@@ -1,71 +1,111 @@
-# blender-photogrammetry.nix
-{ pkgs }:
-
+{ ... }:
+{ pkgs, lib, config, osConfig, ... }:
 let
-  lib = pkgs.lib;
+  ps = pkgs.blender.pythonPackages;
+  persistentHomes = lib.filterAttrs
+    (_: storage: builtins.hasAttr config.home.username storage.users)
+    osConfig.environment.persistence;
 
-  laspy = ps: ps.laspy.overridePythonAttrs (old: {
-    dependencies = builtins.filter (dep: (lib.getName dep) != "laszip-python") old.dependencies;
-    pythonImportsCheck = builtins.filter (name: name != "laszip") old.pythonImportsCheck;
-  });
-
-  pyntcloud = ps: ps.buildPythonPackage rec {
-    pname = "pyntcloud";
-    version = "0.3.1";
-
-    pyproject = true;
-
-    src = pkgs.fetchPypi {
-      inherit pname version;
-      hash = "sha256-YotFln4cl6lH3wY3JnGXprOKNssEFz+YN/BbwxgDSLg=";
-    };
-
-    build-system = [ ps.setuptools ];
-
-    dependencies = with ps; [
-      numpy
-      scipy
-      pandas
-      (laspy ps)
-      lazrs
-    ];
-
-    pythonImportsCheck = [ "pyntcloud" ];
-
-    # Upstream is old; keep this off unless you want to patch the test suite.
-    doCheck = false;
-  };
-
-  photogrammetryImporter = pkgs.fetchFromGitHub {
+  photogrammetry = pkgs.fetchFromGitHub {
     owner = "SBCV";
     repo = "Blender-Addon-Photogrammetry-Importer";
-
-    # Pick a tag matching your Blender version.
-    # Current release shown upstream: v2026.02.16 for Blender 5.x.
-    rev = "v2026.02.16";
-
+    tag = "v2026.02.16";
     hash = "sha256-CTtqtvDgnajACSTochLc/50DEWqsm8yxevZOl+sbtck=";
   };
 
-  blenderWithDeps = pkgs.blender.withPackages (ps: [
-    ps.setuptools
-    ps.pillow
-    (laspy ps)
-    ps.lazrs
-    (pyntcloud ps)
+  # Keep the importer's newer dependencies local to Blender's Python.
+  setuptools = ps.buildPythonPackage rec {
+    pname = "setuptools";
+    version = "84.2.1";
+    format = "wheel";
+    src = pkgs.fetchPypi {
+      inherit pname version format;
+      python = "py3";
+      hash = "sha256-yhQLRdUyWpR4+IDjUUhPYv7xXzNkYuRJygwDyHPVicI=";
+    };
+  };
+
+  pypi = pname: version: hash: pkgs.fetchPypi { inherit pname version hash; };
+
+  pillow = ps.pillow.overridePythonAttrs (old: rec {
+    version = "13.0.0";
+    src = pypi old.pname version "sha256-zc0bolgXj3NW10FwyagbpOq2pdVXSLxAKloqb+a+NRA=";
+  });
+
+  lazrs = ps.lazrs.overridePythonAttrs (old: rec {
+    version = "0.9.0";
+    src = pypi old.pname version "sha256-al3+uiTaVURYBxL2h88lOfeXCSuqZh9L8Feh/6PIh0Y=";
+    cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+      inherit src;
+      hash = "sha256-cv3MzDsejgJGLVI3MQIVMFERNa1JQbLKGotPhFXi4do=";
+    };
+  });
+
+  pyntcloud = ps.buildPythonPackage rec {
+    pname = "pyntcloud";
+    version = "0.3.1";
+    pyproject = true;
+    src = pypi pname version "sha256-YotFln4cl6lH3wY3JnGXprOKNssEFz+YN/BbwxgDSLg=";
+    # Pandas 3 rejects writing floats back into the uint16 LAS/LAZ columns.
+    postPatch = ''
+      substituteInPlace pyntcloud/io/las.py \
+        --replace-fail 'column_names] /= 256' 'column_names] //= 256'
+    '';
+    build-system = [ ps.setuptools ];
+    dependencies = [ ps.numpy ps.scipy ps.pandas ];
+    pythonImportsCheck = [ "pyntcloud" ];
+  };
+
+  withPython = pkgs.blender.withPackages (ps: [
+    setuptools pillow lazrs (ps.laspy.override { inherit lazrs; }) pyntcloud
   ]);
 
+  blender = withPython.overrideAttrs (old: {
+    postFixup = (old.postFixup or "") + ''
+      scripts="$out/lib/blender/scripts"
+      mkdir -p "$scripts/addons" "$scripts/startup"
+      cp -R ${photogrammetry}/photogrammetry_importer "$scripts/addons/"
+
+      # The preferences panel uses pkg_resources, removed in setuptools 82.
+      substituteInPlace "$scripts/addons/photogrammetry_importer/preferences/dependency.py" \
+        --replace-fail 'import pkg_resources' 'from importlib import metadata' \
+        --replace-fail 'pkg_resources.get_distribution(' 'metadata.distribution(' \
+        --replace-fail 'dist_info_distribution.location,' 'dist_info_distribution.locate_file(""),' \
+        --replace-fail 'dist_info_distribution.project_name,' 'self.import_name,'
+
+      cat > "$scripts/startup/blender_defaults.py" <<'PY'
+      from pathlib import Path
+      import bpy
+
+      def register():
+          prefs = bpy.context.preferences
+          if not bpy.app.factory_startup:
+              prefs.inputs.view_rotate_method = "TURNTABLE"
+              prefs.inputs.use_mouse_depth_navigate = True
+              prefs.inputs.use_zoom_to_mouse = True
+
+          # Enable packaged add-ons before Blender registers them.
+          directory = Path(__file__).parent.parent / "addons"
+          for name, _ in bpy.path.module_names(directory):
+              if name not in prefs.addons:
+                  prefs.addons.new().module = name
+
+      def unregister():
+          pass
+      PY
+
+      wrapProgram "$out/bin/blender" --prefix BLENDER_SYSTEM_SCRIPTS : "$scripts"
+    '';
+  });
 in
-blenderWithDeps.overrideAttrs (old: {
-  pname = "blender-photogrammetry";
+{
+  options.modules.gui.blender.enable = lib.mkEnableOption "Blender with add-ons";
 
-  installPhase = old.installPhase + ''
-    addon_dir="$out/share/blender/${lib.versions.majorMinor pkgs.blender.version}/scripts/addons"
-    chmod -R u+w "$out/share/blender"
-    mkdir -p "$addon_dir"
-
-    ln -s \
-      ${photogrammetryImporter}/photogrammetry_importer \
-      "$addon_dir/photogrammetry_importer"
-  '';
-})
+  config = lib.mkIf config.modules.gui.blender.enable {
+    home.packages = [ blender ];
+    home.persistence = lib.mapAttrs (_: storage: {
+      inherit (storage) hideMounts;
+      directories = [ ".config/blender" ];
+    }) persistentHomes;
+  };
+}

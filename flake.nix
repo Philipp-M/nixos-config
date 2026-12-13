@@ -74,6 +74,7 @@
         starship = importHomeModule ./home/modules/cli/starship.nix;
         tmux = importHomeModule ./home/modules/cli/tmux.nix;
         gui = importHomeModule ./home/modules/gui; # enables all modules in the gui directory + small extra ones
+        blender = importHomeModule ./home/modules/gui/blender.nix;
         firefox = importHomeModule ./home/modules/gui/firefox.nix;
         alacritty = importHomeModule ./home/modules/gui/alacritty;
         kitty = importHomeModule ./home/modules/gui/kitty.nix;

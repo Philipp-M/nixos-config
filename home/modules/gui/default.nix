@@ -7,6 +7,7 @@
   config = lib.mkIf config.modules.gui.enable {
     modules.gui = {
       alacritty.enable = true;
+      blender.enable = true;
       kitty.enable = true;
       autorandr.enable = true;
       desktop-environment.enable = true;
