@@ -1,6 +1,6 @@
 # Voice-control preferences
 
-- Preserve these behaviors when editing this module or its configuration in `../../configuration.nix`.
+- Preserve these behaviors when editing this module or its configuration in `default.nix` and `dictation.nix`.
 - English recordings of 1–3 words: lowercase all text and remove trailing dots. German: remove trailing dots only; preserve capitalization. Do not apply short-recording rules to fragments of longer recordings.
 - Keep Whisper vocabulary empty; use deterministic contextual aliases, not LLM rewriting.
 - Normalize `draw x` spelling/casing/separator variants (including `drawX`, `DrawX`, `draw-x`) to `droix` in all contexts, including prose. Only terminal command heads may map `strikes`/`strokes` to `droix`.

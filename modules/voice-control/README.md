@@ -6,14 +6,15 @@ Flake input:
 inputs.whisrs.url = "github:y0sif/whisrs";
 ```
 
-Pass `inputs` via `specialArgs` and import the module:
+The workstation selects `nixos.voice-control`. The files in `modules/voice-control/`
+configure this service, its command modes, dictation and context.
+For a standalone NixOS configuration, pass the source to the service directly.
 
 ```nix
 nixosConfigurations.zen = nixpkgs.lib.nixosSystem {
-  specialArgs = { inherit inputs; };
   modules = [
-    ./configuration.nix
-    ./modules/voice-control
+    ./modules/voice-control/_service.nix
+    { services.voiceControl.whisrsSrc = inputs.whisrs; }
   ];
 };
 ```
@@ -98,7 +99,7 @@ lose trailing dots. German utterances of the same length lose trailing dots
 without changing capitalization. Longer sentences and streamed fragments do not
 receive these short-recording corrections.
 
-`terminal-transforms.nix` contains the offline vocabulary, including the user's
+`_terminal-transforms.nix` contains the offline vocabulary, including the user's
 recorded misrecognitions for `rg`, `ll`, `nixpkgs`, `cargo`, `nix flake update`,
 `codex`, `ssh`, `htop`, `fd`, and `git clone`. Terminal input is treated primarily
 as commands, including ordinary argument tails and Rust/JavaScript/TypeScript

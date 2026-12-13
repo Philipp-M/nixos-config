@@ -13,7 +13,7 @@
     nix-snapd = { url = "github:nix-community/nix-snapd"; inputs = { nixpkgs.follows = "nixpkgs"; flake-compat.follows = "flake-compat"; flake-parts.follows = "flake-parts"; }; };
     rust-overlay = { url = "github:oxalica/rust-overlay"; inputs.nixpkgs.follows = "nixpkgs"; };
     musnix = { url = "github:musnix/musnix"; inputs.nixpkgs.follows = "nixpkgs"; };
-    agenix = { url = "github:ryantm/agenix"; inputs = { nixpkgs.follows = "nixpkgs"; home-manager.follows = "home-manager"; systems.follows = "systems"; }; };
+    agenix = { url = "github:ryantm/agenix"; inputs.nixpkgs.follows = "nixpkgs"; };
     rycee-nur-expressions = { url = "git+https://gitlab.com/rycee/nur-expressions.git"; flake = false; };
     rycee-firefox-addons = { url = "gitlab:rycee/nur-expressions?dir=pkgs/firefox-addons"; inputs.nixpkgs.follows = "nixpkgs"; };
     comma = { url = "github:nix-community/comma"; inputs = { nixpkgs.follows = "nixpkgs"; flake-compat.follows = "flake-compat"; utils.follows = "flake-utils"; }; };
@@ -29,61 +29,13 @@
   };
 
   outputs = inputs:
-    let
-      system = "x86_64-linux";
-      mkHost = { path, extraConfig ? { } }: inputs.nixpkgs.lib.nixosSystem {
-        inherit system;
-        modules = [ extraConfig path ];
-        specialArgs = { inherit inputs; };
-      };
-      importHomeModule = path: import path inputs;
-    in
-    {
-      devShell."${system}" = with inputs.nixpkgs.legacyPackages.${system};
-        let nixBin = writeShellScriptBin "nix" "${nixVersions.stable}/bin/nix --option experimental-features 'nix-command flakes' \"$@\""; in
-        mkShell {
-          buildInputs = [
-            f2fs-tools
-            gptfdisk
-            git
-            nix-zsh-completions
-            git-crypt
-            inputs.agenix.packages.${system}.default
-            inputs.deploy-rs.packages."${system}".default
-            nixos-install-tools
-            nixBin
-            (nixos { nix.package = nixVersions.stable; }).nixos-rebuild
-          ];
-          shellHook = "export FLAKE=\"$(pwd)\"";
-        };
+    inputs.flake-parts.lib.mkFlake { inherit inputs; } ({ lib, ... }: {
+      systems = [ "x86_64-linux" ];
 
-      nixosConfigurations = {
-        zen = mkHost { path = ./machines/zen; };
-        aura = mkHost { path = ./machines/aura; };
-        shadow = mkHost { path = ./machines/shadow; };
-        office = mkHost { path = ./machines/office; };
-      };
-
-      homeManagerModules = {
-        create-directories = importHomeModule ./home/modules/create-directories.nix;
-        cli = importHomeModule ./home/modules/cli; # enables all modules in the cli directory + small extra ones
-        fish = importHomeModule ./home/modules/cli/fish.nix;
-        git = importHomeModule ./home/modules/cli/git.nix;
-        helix = importHomeModule ./home/modules/cli/helix.nix;
-        ssh = importHomeModule ./home/modules/cli/ssh.nix;
-        starship = importHomeModule ./home/modules/cli/starship.nix;
-        tmux = importHomeModule ./home/modules/cli/tmux.nix;
-        gui = importHomeModule ./home/modules/gui; # enables all modules in the gui directory + small extra ones
-        blender = importHomeModule ./home/modules/gui/blender.nix;
-        firefox = importHomeModule ./home/modules/gui/firefox.nix;
-        alacritty = importHomeModule ./home/modules/gui/alacritty;
-        kitty = importHomeModule ./home/modules/gui/kitty.nix;
-        zed-editor = importHomeModule ./home/modules/gui/zed-editor.nix;
-        autorandr = importHomeModule ./home/modules/gui/autorandr.nix;
-        desktop-environment = importHomeModule ./home/modules/gui/desktop-environment; # pretty much everything that is necessary to run niri as "desktop-environment"
-        mpv = importHomeModule ./home/modules/gui/mpv;
-        theme = importHomeModule ./home/modules/theme.nix;
-        mpd = importHomeModule ./home/modules/mpd.nix;
-      };
-    };
+      # Underscore-prefixed helpers are imported by their owning topic.
+      imports = [ inputs.flake-parts.flakeModules.modules ]
+        ++ builtins.filter
+          (path: lib.hasSuffix ".nix" path && !lib.hasPrefix "_" (baseNameOf path))
+          (lib.filesystem.listFilesRecursive ./modules);
+    });
 }

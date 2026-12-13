@@ -4,11 +4,9 @@ cd "$(dirname "$0")/../.."
 fixture=$(mktemp)
 trap 'rm -f "$fixture"' EXIT
 # Evaluate the actual configured modes, without realizing models or a full OS.
-nix eval --json --impure --expr '
-  let voice = (import ./configuration.nix {
-    config = {}; pkgs = {}; lib = {}; inputs = {};
-  }).services.voiceControl;
-  d = voice.dictation;
+nix eval --no-write-lock-file --json .#nixosConfigurations.zen.config.services.voiceControl --apply '
+  voice:
+  let d = voice.dictation;
   in {
     llmEnabled = d.enableLlm;
     llmDefault = "";
