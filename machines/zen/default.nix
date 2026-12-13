@@ -521,6 +521,7 @@ in
 
   home-manager.users.philm = {
     modules.mpd.enable = true;
+    modules.gui.desktop-environment.wallpaperPath = "/home/philm/wallpaper/current";
     services.blueman-applet.enable = true;
     modules.gui.firefox.nvidiaHardwareDecoding = true;
     home.sessionVariables = {

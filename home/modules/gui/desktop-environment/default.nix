@@ -7,6 +7,12 @@
     Enable personal desktop-environment config (niri etc.)
   '';
 
+  options.modules.gui.desktop-environment.wallpaperPath = lib.mkOption {
+    type = lib.types.str;
+    default = "/home/philm/wallpaper/JWST/wallpaper";
+    description = "Directory used by awww to select a random wallpaper.";
+  };
+
   config = lib.mkIf config.modules.gui.desktop-environment.enable {
     home.keyboard.variant = "colemak";
     home.keyboard.layout = "us";
@@ -200,7 +206,7 @@
             "SWWW_TRANSITION=fade"
             "SWWW_TRANSITION_FPS=120"
             "SWWW_TRANSITION_STEP=2"
-            "WALLPAPER_PATH=/home/philm/wallpaper/JWST/wallpaper"
+            "WALLPAPER_PATH=${config.modules.gui.desktop-environment.wallpaperPath}"
           ];
           IOSchedulingClass = "idle";
           ExecStart =
