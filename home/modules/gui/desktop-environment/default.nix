@@ -420,6 +420,7 @@
     };
 
     services.copyq.enable = true;
+    services.wl-clip-persist.enable = true;
 
     # services.random-background = {
     #   enable = true;
