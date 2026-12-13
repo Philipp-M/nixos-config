@@ -51,13 +51,6 @@ in
       fsType = "xfs";
       neededForBoot = true;
     };
-    # impermanence tries to unmount /nix, thus manually bind mount it here
-    "/nix" = {
-      device = "${persistent}/nix/";
-      options = [ "bind" ];
-      depends = [ "${persistent}" ];
-      neededForBoot = true;
-    };
     "/boot" = { device = "/dev/disk/by-uuid/CB84-48C8"; fsType = "vfat"; };
     # root on tmpfs
     "/" = { device = "none"; fsType = "tmpfs"; options = [ "defaults" "size=32G" "mode=755" ]; };
@@ -68,6 +61,7 @@ in
   environment.persistence."${persistent}" = {
     hideMounts = true;
     directories = [
+      "/nix"
       "/var/log"
       "/var/lib/nixos"
       "/var/lib/blueman"
