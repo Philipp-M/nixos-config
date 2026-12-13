@@ -26,6 +26,7 @@ in
 {
   inherit (desktopPkgs)
     firefox firefox-unwrapped
+    firefox-devedition firefox-devedition-unwrapped
     thunderbird thunderbird-unwrapped
     freecad calibre;
 
