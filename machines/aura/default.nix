@@ -75,6 +75,8 @@ in
       "/var/lib/bluetooth"
       "/var/lib/systemd/coredump"
       "/var/lib/docker"
+      "/var/lib/ollama"
+      "/var/lib/llama-cpp"
       "/var/lib/snapd"
       "/var/lib/snap"
       "/var/snap"
@@ -120,6 +122,9 @@ in
         { directory = ".gnupg"; mode = "0700"; }
         { directory = ".ssh"; mode = "0700"; }
         { directory = ".local/share/keyrings"; mode = "0700"; }
+        ".codex"
+        ".claude"
+        ".config/blender"
         ".config/calibre"
         ".config/cantata"
         ".config/Cantata"
@@ -136,6 +141,7 @@ in
         ".config/kdeconnect"
         ".config/opencode"
         ".config/zed"
+        ".config/StardewValley"
         ".config/qBittorrent"
         ".config/Signal"
         ".config/syncthing"
@@ -152,8 +158,10 @@ in
         ".config/loopers"
         ".config/tree-sitter"
         ".config/obs-studio"
+        ".config/teamviewer"
         ".config/chatgpt"
         ".local/share/mpd"
+        ".local/share/easyeffects"
         ".local/share/rofi"
         ".local/share/flatpak"
         ".local/share/zathura"
@@ -164,11 +172,13 @@ in
         ".local/share/fish"
         ".local/share/zoxide"
         ".local/share/chatgpt"
+        ".local/share/teamviewer15"
         ".local/share/TelegramDesktop"
         ".local/share/Midinous"
         ".local/state/wireplumber"
         ".local/state/cosmic-comp"
         ".BitwigStudio"
+        ".cache/TeamViewer"
         ".cache/nix" # avoid unnecessary fetching
         ".cache/nvidia" # avoid unnecessary computation
         ".cache/Google" # Android studio takes a long time otherwise
@@ -176,6 +186,7 @@ in
         ".cache/pop-launcher"
         ".cache/fontconfig"
         ".gradle"
+        ".realityscan"
         ".android"
         ".var/app"
         ".vst"
@@ -191,6 +202,7 @@ in
       files = [
         ".cache/helix/helix.log"
         ".npmrc"
+        ".nvidia-settings-rc"
         ".netrc"
       ];
     };
