@@ -397,7 +397,6 @@ in
     };
 
     home-manager.users.philm = {
-      home.sessionVariables.FLAKE = "/home/philm/dev/personal/dotfiles-dendritic";
       modules.gui.desktop-environment.wallpaperPath = "/home/philm/wallpaper/current";
       services.blueman-applet.enable = true;
     };

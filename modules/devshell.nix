@@ -17,7 +17,6 @@
           nixBin
           (nixos { nix.package = nixVersions.stable; }).nixos-rebuild
         ];
-        shellHook = "export FLAKE=\"$(pwd)\"";
       };
   };
 

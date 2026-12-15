@@ -89,13 +89,14 @@ in
     # High-DPI console
     console.font = lib.mkDefault "${pkgs.terminus_font}/share/consolefonts/ter-u28n.psf.gz";
 
-    home-manager.users.philm = {
+    home-manager.users.philm = { config, ... }:
+    let flake = "${config.home.homeDirectory}/dev/personal/dotfiles"; in {
       services.blueman-applet.enable = true;
       programs.fish.shellAliases = {
         # The flake output is office, but the hostname is WS02.
-        update-boot = lib.mkForce "nixos-rebuild boot --sudo --flake $FLAKE#office";
-        upgrade = lib.mkForce "nix flake update --flake $FLAKE && nixos-rebuild switch --sudo --flake $FLAKE#office";
-        update = lib.mkForce "nixos-rebuild switch --sudo --flake $FLAKE#office";
+        update-boot = lib.mkForce "nixos-rebuild boot --sudo --flake ${flake}#office";
+        upgrade = lib.mkForce "nix flake update --flake ${flake} && nixos-rebuild switch --sudo --flake ${flake}#office";
+        update = lib.mkForce "nixos-rebuild switch --sudo --flake ${flake}#office";
       };
     };
   };
