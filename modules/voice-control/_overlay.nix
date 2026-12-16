@@ -82,10 +82,10 @@ in
 
     buildFeatures = [ (if useCuda then "cuda" else "vulkan") ];
 
-    # whisper-rs-sys forwards CMAKE_* environment variables to its bundled
-    # whisper.cpp build; nixpkgs' cmakeFlags do not reach this Cargo build.
+    # Each bundled ggml build takes its CUDA targets through a different variable.
     env = final.lib.optionalAttrs useCuda {
       CMAKE_CUDA_ARCHITECTURES = cudaArchitectures;
+      TRANSCRIBE_CMAKE_ARGS = "-DCMAKE_CUDA_ARCHITECTURES=${cudaArchitectures}";
     };
 
     nativeBuildInputs = [
@@ -109,6 +109,8 @@ in
     ++ final.lib.optionals useCuda [
       cuda.cccl
       cuda.cuda_cudart
+      cuda.cuda_culibos
+      cuda.cuda_nvml_dev
       cuda.libcublas
     ]
     ++ final.lib.optionals (!useCuda) [
@@ -122,15 +124,20 @@ in
     # This is link-time only; autoAddDriverRunpath finds the real driver at runtime.
     RUSTFLAGS = final.lib.optionals useCuda [
       "-Lnative=${cudaStubs}"
+      # transcribe-cpp-sys 0.6.0 omits ggml's CUDA libraries from the engine link.
+      "-Clink-arg=-lcudart"
+      "-Clink-arg=-lcublas"
+      "-Clink-arg=-lcublasLt"
+      "-Clink-arg=-lcuda"
     ];
 
     postInstall = ''
-      substituteInPlace contrib/99-whisrs.rules \
+      substituteInPlace contrib/70-whisrs.rules \
         --replace-quiet /usr/bin/setfacl ${final.acl}/bin/setfacl
 
       install -Dm644 contrib/whisrs.1 $out/share/man/man1/whisrs.1
       install -Dm644 contrib/whisrsd.1 $out/share/man/man1/whisrsd.1
-      install -Dm644 contrib/99-whisrs.rules $out/lib/udev/rules.d/99-whisrs.rules
+      install -Dm644 contrib/70-whisrs.rules $out/lib/udev/rules.d/70-whisrs.rules
       install -Dm644 contrib/whisrs.service $out/lib/systemd/user/whisrs.service
     '';
   };

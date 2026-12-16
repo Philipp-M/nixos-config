@@ -4,7 +4,9 @@
   fetchFromGitHub,
   makeRustPlatform,
   rust-bin,
-  cmake,
+  aws-lc,
+  libgit2,
+  pkg-config,
   installShellFiles,
 }:
 let
@@ -26,8 +28,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
   cargoHash = "sha256-isVGzwwKNM3h5JoNkNlXG7PJ+WjmHor/wh0rJO2tO2s=";
 
-  nativeBuildInputs = [ cmake installShellFiles ];
-  dontUseCmakeConfigure = true;
+  nativeBuildInputs = [ pkg-config installShellFiles ];
+  buildInputs = [ aws-lc libgit2 ];
 
   # Keep linking the AWS SDK and the CLI test binaries within ordinary build resources.
   env = {

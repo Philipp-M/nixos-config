@@ -1,39 +1,22 @@
-diff --git a/src/ipc.rs b/src/ipc.rs
---- a/src/ipc.rs
-+++ b/src/ipc.rs
-@@ -19,6 +19,13 @@
-         #[serde(default, skip_serializing_if = "Option::is_none")]
-         language: Option<String>,
-     },
-+    /// Start recording if idle. Idempotent in every other state.
-+    Start {
-+        #[serde(default, skip_serializing_if = "Option::is_none")]
-+        language: Option<String>,
-+    },
-+    /// Stop and transcribe if recording. Idempotent in every other state.
-+    Stop,
-     Cancel,
-     Status,
-     /// Retrieve recent transcription history.
 diff --git a/src/cli/main.rs b/src/cli/main.rs
 --- a/src/cli/main.rs
 +++ b/src/cli/main.rs
-@@ -55,6 +55,14 @@
+@@ -63,6 +63,14 @@ enum SubCmd {
          #[arg(short, long, value_parser = whisrs::validate_language_override)]
          language: Option<String>,
      },
-+    /// Start dictation if it is not already recording
++    /// Start dictation from idle and record until stopped
 +    Start {
 +        /// Override the transcription language for this session
 +        #[arg(short, long, value_parser = whisrs::validate_language_override)]
 +        language: Option<String>,
 +    },
-+    /// Stop and transcribe if dictation is currently recording
++    /// Stop and transcribe a dictation started by the shortcut
 +    Stop,
-     /// Cancel the current recording and discard audio
+     /// Cancel the current dictation and discard its audio
      Cancel,
-     /// Query the daemon state (idle, recording, transcribing)
-@@ -142,6 +150,12 @@
+     /// Push-to-talk from a compositor binding: `start` on the key's press,
+@@ -462,6 +470,12 @@ async fn main() -> anyhow::Result<()> {
          SubCmd::Toggle { language } => {
              send_command(Command::Toggle { language }).await?;
          }
@@ -46,35 +29,15 @@ diff --git a/src/cli/main.rs b/src/cli/main.rs
          SubCmd::Cancel => {
              send_command(Command::Cancel).await?;
          }
-diff --git a/src/daemon/main.rs b/src/daemon/main.rs
---- a/src/daemon/main.rs
-+++ b/src/daemon/main.rs
-@@ -26,7 +26,7 @@
-
- use crate::command_mode::{handle_command_mode, handle_llm_command, handle_set_llm_instruction};
- use crate::context::{DaemonContext, DaemonState};
--use crate::dictation::{handle_cancel, handle_toggle};
-+use crate::dictation::{handle_cancel, handle_start, handle_stop, handle_toggle};
- use crate::factory::create_backend;
- use crate::injection::{prime_modifier_probe, warm_keyboard};
- use crate::notify::send_notification;
-@@ -266,6 +266,8 @@
- ) -> Response {
-     match cmd {
-         Command::Toggle { language } => handle_toggle(daemon_state, context, language).await,
-+        Command::Start { language } => handle_start(daemon_state, context, language).await,
-+        Command::Stop => handle_stop(daemon_state, context).await,
-         Command::Cancel => handle_cancel(daemon_state, context).await,
-         Command::Status => {
-             let ds = daemon_state.lock().await;
 diff --git a/src/daemon/dictation.rs b/src/daemon/dictation.rs
 --- a/src/daemon/dictation.rs
 +++ b/src/daemon/dictation.rs
-@@ -23,8 +23,41 @@
-     context: Arc<DaemonContext>,
-     language: Option<String>,
- ) -> Response {
-+    handle_dictation(daemon_state, context, language, None).await
+@@ -37,6 +37,22 @@ pub(crate) enum HoldOrigin {
+     /// `whisrs hold` over the socket, such as a compositor's press and
+     /// release binds, whose release can be missed.
+     Ipc,
++    /// The voice-control runtime sends a language on press and stops on release.
++    Explicit,
 +}
 +
 +pub(crate) async fn handle_start(
@@ -82,69 +45,91 @@ diff --git a/src/daemon/dictation.rs b/src/daemon/dictation.rs
 +    context: Arc<DaemonContext>,
 +    language: Option<String>,
 +) -> Response {
-+    handle_dictation(daemon_state, context, language, Some(true)).await
-+}
-+
-+pub(crate) async fn handle_stop(
-+    daemon_state: Arc<Mutex<DaemonState>>,
-+    context: Arc<DaemonContext>,
-+) -> Response {
-+    handle_dictation(daemon_state, context, None, Some(false)).await
-+}
-+
-+async fn handle_dictation(
-+    daemon_state: Arc<Mutex<DaemonState>>,
-+    context: Arc<DaemonContext>,
-+    language: Option<String>,
-+    desired_recording: Option<bool>,
-+) -> Response {
++    toggle(
++        daemon_state,
++        context,
++        language,
++        Some((HoldAction::Start, HoldOrigin::Explicit)),
++    )
++    .await
+ }
+
+ /// `hold`: push-to-talk. `start` starts a dictation from idle only and
+@@ -79,7 +95,7 @@ fn take_hold_claim(ds: &mut DaemonState) -> bool {
+ /// `stop`, so a pause ends it as it ends a toggle.
+ fn silence_timeout_for(hold: Option<(HoldAction, HoldOrigin)>, configured: u64) -> u64 {
+     match hold {
+-        Some((HoldAction::Start, HoldOrigin::Key)) => 0,
++        Some((HoldAction::Start, HoldOrigin::Key | HoldOrigin::Explicit)) => 0,
+         _ => configured,
+     }
+ }
+@@ -95,6 +111,12 @@ async fn toggle(
+ ) -> Response {
+     let hold = hold_from.map(|(action, _)| action);
      let mut ds = daemon_state.lock().await;
-     let current_state = ds.state_machine.state();
-+
-+    // Check and transition under one daemon lock. A client-side status query
-+    // followed by toggle has a race and can reverse a newer state.
-+    if desired_recording == Some(true) && current_state != State::Idle {
-+        return Response::Ok { state: current_state };
++    if hold_from == Some((HoldAction::Start, HoldOrigin::Explicit)) {
++        let state = ds.state_machine.state();
++        if state != State::Idle {
++            return Response::Ok { state };
++        }
 +    }
-+    if desired_recording == Some(false) && current_state != State::Recording {
-+        return Response::Ok { state: current_state };
-+    }
-
-     match current_state {
-         State::Idle => {
-@@ -109,7 +142,11 @@
-                     language: session_language.clone(),
-                     notify: context.notify,
-                     overlay_enabled: context.overlay_enabled,
--                    silence_timeout_ms: context.config.general.silence_timeout_ms,
-+                    silence_timeout_ms: if desired_recording == Some(true) {
-+                        0
-+                    } else {
-+                        context.config.general.silence_timeout_ms
-+                    },
-                     filler_enabled: context.config.general.remove_filler_words,
-                     filler_words: context.config.general.filler_words.clone(),
-                     replacements: context.config.replacements.clone(),
-diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
---- a/src/daemon/pipeline.rs
-+++ b/src/daemon/pipeline.rs
-@@ -259,12 +259,16 @@
-     });
-
-     // Forward audio from capture to backend, with auto-stop detection.
--    let mut auto_stop =
--        AutoStopDetector::new(SILENCE_RMS_THRESHOLD, silence_timeout_ms, SAMPLE_RATE);
-+    let mut auto_stop = (silence_timeout_ms != 0).then(|| {
-+        AutoStopDetector::new(SILENCE_RMS_THRESHOLD, silence_timeout_ms, SAMPLE_RATE)
-+    });
-
-     while let Some(chunk) = audio_rx.recv().await {
-         // Check for auto-stop.
--        if auto_stop.feed(&chunk) {
-+        if auto_stop
-+            .as_mut()
-+            .is_some_and(|detector| detector.feed(&chunk))
-+        {
-             info!("silence auto-stop triggered after {silence_timeout_ms}ms");
-             if notify_state {
-                 send_notification("whisrs", "Auto-stopped (silence detected)");
+     if hold == Some(HoldAction::Stop) && !take_hold_claim(&mut ds) {
+         debug!("hold: stop ignored, no dictation of its own is recording");
+         return Response::Ok {
+diff --git a/src/daemon/main.rs b/src/daemon/main.rs
+--- a/src/daemon/main.rs
++++ b/src/daemon/main.rs
+@@ -522,6 +522,18 @@ async fn handle_command(
+     }
+     match cmd {
+         Command::Toggle { language } => handle_toggle(daemon_state, context, language).await,
++        Command::Start { language } => {
++            dictation::handle_start(daemon_state, context, language).await
++        }
++        Command::Stop => {
++            handle_hold(
++                daemon_state,
++                context,
++                whisrs::HoldAction::Stop,
++                HoldOrigin::Explicit,
++            )
++            .await
++        }
+         Command::Cancel => handle_cancel(daemon_state, context).await,
+         // The hold key's own holds skip this (the dispatch loop): this one
+         // came over the socket.
+diff --git a/src/daemon/profile.rs b/src/daemon/profile.rs
+--- a/src/daemon/profile.rs
++++ b/src/daemon/profile.rs
+@@ -146,6 +146,7 @@ pub(crate) fn switching_refusal(context: &DaemonContext, cmd: &Command) -> Optio
+ fn starts_work(cmd: &Command) -> bool {
+     match cmd {
+         Command::Toggle { .. }
++        | Command::Start { .. }
+         | Command::CommandMode
+         | Command::LlmCommand { .. }
+         | Command::Speak
+@@ -169,6 +170,7 @@ fn starts_work(cmd: &Command) -> bool {
+             | RecordingAction::Copy => false,
+         },
+         Command::Cancel
++        | Command::Stop
+         | Command::Status
+         | Command::Info
+         | Command::Log { .. }
+diff --git a/src/ipc.rs b/src/ipc.rs
+--- a/src/ipc.rs
++++ b/src/ipc.rs
+@@ -26,6 +26,11 @@ pub enum Command {
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         language: Option<String>,
+     },
++    Start {
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        language: Option<String>,
++    },
++    Stop,
+     Cancel,
+     Status,
+     /// What the daemon is and does ([`DaemonInfo`]). Newer than `status`, so

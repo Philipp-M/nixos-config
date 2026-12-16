@@ -1,7 +1,7 @@
 diff --git a/src/daemon/dictation.rs b/src/daemon/dictation.rs
 --- a/src/daemon/dictation.rs
 +++ b/src/daemon/dictation.rs
-@@ -133,6 +133,7 @@
+@@ -219,6 +219,7 @@ async fn toggle(
                  let params = StreamingPipelineParams {
                      audio_rx,
                      backend: Arc::clone(&context.transcription_backend),
@@ -9,18 +9,37 @@ diff --git a/src/daemon/dictation.rs b/src/daemon/dictation.rs
                      daemon_state: Arc::clone(&daemon_state),
                      window_tracker: Arc::clone(&context.window_tracker),
                      state_tx: context.state_tx.clone(),
+diff --git a/src/daemon/injection.rs b/src/daemon/injection.rs
+--- a/src/daemon/injection.rs
++++ b/src/daemon/injection.rs
+@@ -804,9 +804,12 @@ fn modifier_probe() -> impl FnMut() -> bool {
+         refresh_keyboard_cache(&mut cache);
+     }
+     || {
+-        keyboard_cache()
+-            .lock()
+-            .is_ok_and(|mut cache| cache.any_modifier_held())
++        // Our dictation shortcut can still have its letter held after its modifier releases.
++        std::env::var_os("VOICE_CONTROL_KEYBOARD_GATE")
++            .is_some_and(|path| std::path::Path::new(&path).exists())
++            || keyboard_cache()
++                .lock()
++                .is_ok_and(|mut cache| cache.any_modifier_held())
+     }
+ }
+
 diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
 --- a/src/daemon/pipeline.rs
 +++ b/src/daemon/pipeline.rs
-@@ -50,6 +50,7 @@
+@@ -80,6 +80,7 @@ pub(crate) struct StreamingPipelineParams {
      // Channels and shared handles.
      pub(crate) audio_rx: tokio::sync::mpsc::UnboundedReceiver<Vec<i16>>,
      pub(crate) backend: Arc<dyn TranscriptionBackend>,
 +    pub(crate) context: Arc<DaemonContext>,
      pub(crate) daemon_state: Arc<Mutex<DaemonState>>,
      pub(crate) window_tracker: Arc<dyn WindowTracker>,
-     pub(crate) state_tx: tokio::sync::watch::Sender<State>,
-@@ -92,6 +93,7 @@
+     pub(crate) state_tx: StateBus,
+@@ -122,6 +123,7 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
      let StreamingPipelineParams {
          mut audio_rx,
          backend,
@@ -28,7 +47,7 @@ diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
          daemon_state,
          window_tracker,
          state_tx,
-@@ -119,6 +121,7 @@
+@@ -149,6 +151,7 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
      let notify_error = notify;
      let pipeline_start = std::time::Instant::now();
      let (audio_tx, backend_rx) = tokio::sync::mpsc::channel::<Vec<i16>>(256);
@@ -36,15 +55,15 @@ diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
      let (text_tx, text_rx) = tokio::sync::mpsc::channel::<String>(64);
 
      // Build the filler filter once for the lifetime of this pipeline so the
-@@ -138,8 +141,66 @@
+@@ -172,10 +175,72 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
      let config_clone = config.clone();
      let backend_task = tokio::spawn(async move {
          backend
 -            .transcribe_stream(backend_rx, text_tx, &config_clone)
 +            .transcribe_stream(backend_rx, raw_text_tx, &config_clone)
              .await
-+    });
-+
+     });
+
 +    // Pauses still stream text. Session-only filters may run only if nothing
 +    // has streamed yet and recording has ended, after collecting the final drain.
 +    let recording_finished = Arc::new(AtomicBool::new(false));
@@ -94,29 +113,23 @@ diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
 +            else {
 +                return;
 +            };
-+            let outcome =
-+                apply_llm_post_process(text, &context, whole_session, !streamed, &transform_language).await;
++            let session = llm::DictationSession {
++                whole_session,
++                session_start: !streamed,
++                language: transform_language.clone(),
++            };
++            let outcome = apply_llm_post_process(text, &context, session).await;
 +            if text_tx.send(outcome.text).await.is_err() {
 +                break;
 +            }
 +            streamed = true;
 +        }
-     });
-
++    });
++
      // Spawn a task that batches and types text as it arrives.
-@@ -259,9 +320,8 @@
-     });
-
-     // Forward audio from capture to backend, with auto-stop detection.
--    let mut auto_stop = (silence_timeout_ms != 0).then(|| {
--        AutoStopDetector::new(SILENCE_RMS_THRESHOLD, silence_timeout_ms, SAMPLE_RATE)
--    });
-+    let mut auto_stop = (silence_timeout_ms != 0)
-+        .then(|| AutoStopDetector::new(SILENCE_RMS_THRESHOLD, silence_timeout_ms, SAMPLE_RATE));
-
-     while let Some(chunk) = audio_rx.recv().await {
-         // Check for auto-stop.
-@@ -308,6 +368,7 @@
+     // We collect deltas for a short window to avoid creating a new virtual
+     // keyboard for every single word delta from the streaming API.
+@@ -364,6 +429,7 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
      }
 
      // Close the audio channel to signal end-of-stream to the backend.
@@ -124,23 +137,22 @@ diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
      drop(audio_tx);
 
      // Wait for backend to finish.
-@@ -323,6 +384,11 @@
-             error!("streaming backend task panicked: {e}");
-             stream_error = Some(format!("transcription task panicked: {e}"));
+@@ -381,6 +447,11 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
          }
-+    }
-+
+     }
+
 +    if let Err(e) = transform_task.await {
 +        error!("streaming transform task panicked: {e}");
 +        stream_error.get_or_insert_with(|| format!("transform task panicked: {e}"));
-     }
-
++    }
++
      // Wait for the typing side to observe the closed text channel and drain
-@@ -1007,7 +1073,40 @@
- /// Reuses `llm::rewrite_text` exactly as the llm-command path does, with the
- /// dictated text as the "selected text" and the configured instruction as the
- /// "voice instruction".
--async fn apply_llm_post_process(text: String, context: &DaemonContext) -> DictationOutcome {
+     // any final batch. If that somehow gets stuck, abort it so the daemon can
+     // return to Idle instead of staying in Transcribing forever. A delta
+@@ -1288,18 +1359,43 @@ fn post_processed_or_raw(original: String, rewritten: Option<String>) -> Dictati
+     }
+ }
+
 +async fn session_fragment(
 +    mut text: String,
 +    fragments: &mut tokio::sync::mpsc::Receiver<String>,
@@ -168,39 +180,52 @@ diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
 +    Some((text, whole_session))
 +}
 +
-+async fn apply_llm_post_process(
-+    text: String,
-+    context: &DaemonContext,
-+    whole_session: bool,
-+    session_start: bool,
-+    language: &str,
-+) -> DictationOutcome {
+ /// Run a finished transcript through the shared `[llm]` backend when
+ /// `[general] llm_post_process` is on, returning the text to inject.
+ ///
+ /// Fails soft on every path — flag off, blank instruction, missing `[llm]`
+ /// section, API error, timeout, empty completion — by returning `text`
+ /// unchanged, so a post-processing problem never costs the user their words.
+-/// Reuses `llm::rewrite_text` exactly as the llm-command path does, with the
+-/// dictated text as the "selected text" and the configured instruction as the
+-/// "voice instruction".
+ pub(crate) async fn apply_llm_post_process(
+     text: String,
+     context: &DaemonContext,
++    session: llm::DictationSession,
+ ) -> DictationOutcome {
      let Some(instruction) = llm_post_process_instruction(&context.config) else {
          return DictationOutcome::raw(text);
-     };
-@@ -1023,7 +1122,7 @@
+@@ -1316,7 +1412,7 @@ pub(crate) async fn apply_llm_post_process(
 
      let rewritten = match tokio::time::timeout(
          LLM_POST_PROCESS_TIMEOUT,
 -        llm::rewrite_text(&llm_config, &text, instruction),
-+        llm::rewrite_dictation_text(&llm_config, &text, instruction, whole_session, session_start, language),
++        llm::rewrite_dictation_text(&llm_config, &text, instruction, session),
      )
      .await
      {
-@@ -1104,7 +1203,7 @@
-     // is inverted here and `Config::validate` warns instead. The rewritten
-     // text is what this function returns, so history records what was actually
-     // typed, tagged by `history_backend_tag` with whether the LLM produced it.
+@@ -1391,13 +1487,9 @@ pub(crate) async fn process_recording_batch(
+
+     // `[general] llm_post_process`: rewrite the finished transcript through
+     // the shared `[llm]` backend before it reaches the cursor.
+-    // Batch-only by design — the streaming pipeline types partials as they
+-    // arrive and never holds a whole transcript, so this must NOT be wired
+-    // into `run_streaming_pipeline`; the usual "wire it into both paths" rule
+-    // is inverted here and `Config::validate` warns instead. The rewritten
+-    // text is what this function returns, so history records what was actually
+-    // typed, tagged by `history_backend_tag` with whether the LLM produced it.
 -    let outcome = apply_llm_post_process(text, context).await;
-+    let outcome = apply_llm_post_process(text, context, true, true, language).await;
++    // A batch always contains the entire session, including its start.
++    let outcome =
++        apply_llm_post_process(text, context, llm::DictationSession::whole(language)).await;
 
      let keys = KeystrokeSettings::from_config(&context.config.input);
      let paste = context.config.input.paste;
-@@ -1338,6 +1437,89 @@
- mod tests {
+@@ -1687,6 +1779,89 @@ pub(crate) mod tests {
      use super::*;
      use std::sync::Mutex as StdMutex;
-+
+
 +    #[tokio::test]
 +    async fn session_fragment_streams_pauses_without_waiting_for_stop() {
 +        let (sender, mut receiver) = tokio::sync::mpsc::channel(4);
@@ -283,116 +308,167 @@ diff --git a/src/daemon/pipeline.rs b/src/daemon/pipeline.rs
 +        .unwrap();
 +        assert_eq!(result, ("Guten Morgen".into(), true));
 +    }
-
-     #[test]
-     fn transcription_prompt_neither() {
-diff --git a/src/daemon/injection.rs b/src/daemon/injection.rs
---- a/src/daemon/injection.rs
-+++ b/src/daemon/injection.rs
-@@ -718,9 +718,12 @@
-         refresh_keyboard_cache(&mut cache);
-     }
-     || {
--        keyboard_cache()
--            .lock()
--            .is_ok_and(|mut cache| cache.any_modifier_held())
-+        // Our dictation shortcut can still have its letter held after its modifier releases.
-+        std::env::var_os("VOICE_CONTROL_KEYBOARD_GATE")
-+            .is_some_and(|path| std::path::Path::new(&path).exists())
-+            || keyboard_cache()
-+                .lock()
-+                .is_ok_and(|mut cache| cache.any_modifier_held())
-     }
- }
-
++
+     /// A default config with the given vocabulary, for the keyterm routing
+     /// tests. Every `Config` field is `#[serde(default)]`, so an empty
+     /// document deserializes to the defaults.
+@@ -2400,6 +2575,7 @@ pub(crate) mod tests {
+         let pipeline = tokio::spawn(run_streaming_pipeline(StreamingPipelineParams {
+             audio_rx: rx,
+             backend: Arc::new(SilentStream),
++            context: Arc::new(context_with_backend(SilentStream)),
+             daemon_state: Arc::clone(&daemon_state),
+             window_tracker: Arc::new(whisrs::window::NoopTracker),
+             state_tx: StateBus::new(),
+diff --git a/src/daemon/retry.rs b/src/daemon/retry.rs
+--- a/src/daemon/retry.rs
++++ b/src/daemon/retry.rs
+@@ -163,7 +163,8 @@ async fn transcribe(
+     } else {
+         // As a batch dictation does, so the retry gives what the
+         // dictation would have typed.
+-        let outcome = apply_llm_post_process(text, context).await;
++        let session = whisrs::llm::DictationSession::whole(language);
++        let outcome = apply_llm_post_process(text, context, session).await;
+         save_history_entry(
+             context.config.general.history,
+             &outcome.text,
 diff --git a/src/llm.rs b/src/llm.rs
 --- a/src/llm.rs
 +++ b/src/llm.rs
-@@ -95,6 +95,8 @@
-     model: String,
-     messages: Vec<ChatMessage>,
-     temperature: f32,
-+    #[serde(skip_serializing_if = "Option::is_none")]
-+    dictation: Option<serde_json::Value>,
+@@ -103,11 +103,32 @@ pub struct LlmCommandConfig {
+     pub instruction: String,
  }
 
- #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-@@ -385,6 +387,28 @@
-     selected_text: &str,
-     instruction: &str,
- ) -> anyhow::Result<String> {
-+    rewrite_with_dictation(config, selected_text, instruction, None).await
++/// Session boundaries understood by the voice-control dictation filter.
++#[derive(Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct DictationSession {
++    pub whole_session: bool,
++    pub session_start: bool,
++    pub language: String,
 +}
 +
-+/// Metadata for the local dictation filter; other rewrite requests remain unchanged.
++impl DictationSession {
++    pub fn whole(language: &str) -> Self {
++        Self {
++            whole_session: true,
++            session_start: true,
++            language: language.into(),
++        }
++    }
++}
++
+ #[derive(Serialize)]
+ struct ChatRequest {
+     model: String,
+     messages: Vec<ChatMessage>,
+     #[serde(skip_serializing_if = "Option::is_none")]
++    dictation: Option<DictationSession>,
++    #[serde(skip_serializing_if = "Option::is_none")]
+     temperature: Option<f32>,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     reasoning_effort: Option<String>,
+@@ -500,6 +521,23 @@ pub async fn rewrite_text(
+     .await
+ }
+
++/// Pass the session boundaries to the local dictation filter.
 +pub async fn rewrite_dictation_text(
 +    config: &LlmConfig,
 +    selected_text: &str,
 +    instruction: &str,
-+    whole_session: bool,
-+    session_start: bool,
-+    language: &str,
++    session: DictationSession,
 +) -> anyhow::Result<String> {
-+    let session = serde_json::json!({ "wholeSession": whole_session, "sessionStart": session_start, "language": language });
-+    rewrite_with_dictation(config, selected_text, instruction, Some(session)).await
++    chat_reply_with_dictation(
++        config,
++        rewrite_messages(selected_text, instruction),
++        REWRITE_TIMEOUT,
++        Some(session),
++    )
++    .await
++    .map(|reply| reply.content)
 +}
 +
-+async fn rewrite_with_dictation(
-+    config: &LlmConfig,
-+    selected_text: &str,
-+    instruction: &str,
-+    dictation: Option<serde_json::Value>,
-+) -> anyhow::Result<String> {
-     let api_key = resolve_api_key(config)?;
-     info!("llm: sending to LLM (model={})", config.model);
-     debug!("instruction: {:?}", instruction);
-@@ -394,6 +418,7 @@
-         config,
-         &api_key,
-         rewrite_messages(selected_text, instruction),
-+        dictation,
-     )
-     .await
- }
-@@ -428,11 +453,13 @@
+ /// Send `messages` to the configured `/chat/completions` endpoint and return
+ /// the reply as it arrived, minus any reasoning: unlike command mode's, it is
+ /// not run through [`clean_llm_output`], so a caller that wants JSON or
+@@ -519,10 +557,19 @@ pub async fn chat_reply(
      config: &LlmConfig,
-     api_key: &str,
      messages: Vec<ChatMessage>,
-+    dictation: Option<serde_json::Value>,
- ) -> anyhow::Result<String> {
-     let request = ChatRequest {
+     timeout: Duration,
++) -> anyhow::Result<ChatReply> {
++    chat_reply_with_dictation(config, messages, timeout, None).await
++}
++
++async fn chat_reply_with_dictation(
++    config: &LlmConfig,
++    messages: Vec<ChatMessage>,
++    timeout: Duration,
++    dictation: Option<DictationSession>,
+ ) -> anyhow::Result<ChatReply> {
+     let api_key = resolve_api_key(config, |var| std::env::var(var).ok())?;
+     info!("llm: sending a chat request (model={})", config.model);
+-    let request = chat_with_key(config, api_key.as_deref(), messages);
++    let request = chat_with_key(config, api_key.as_deref(), messages, dictation);
+     match tokio::time::timeout(timeout, request).await {
+         Ok(reply) => reply,
+         Err(_) => anyhow::bail!("the LLM did not answer within {timeout:?}"),
+@@ -643,6 +690,7 @@ async fn chat_with_key(
+     config: &LlmConfig,
+     api_key: Option<&str>,
+     messages: Vec<ChatMessage>,
++    dictation: Option<DictationSession>,
+ ) -> anyhow::Result<ChatReply> {
+     let endpoint = (config.api_url.clone(), config.model.clone());
+     let refused = NO_TEMPERATURE
+@@ -652,6 +700,7 @@ async fn chat_with_key(
+     let mut request = ChatRequest {
          model: config.model.clone(),
          messages,
-         temperature: 0.3,
 +        dictation,
+         temperature: (!refused).then_some(0.3),
+         reasoning_effort: config.reasoning_effort.clone(),
      };
+@@ -779,7 +828,7 @@ mod tests {
+                 ChatMessage::system("sys"),
+                 ChatMessage::user("hello".into()),
+             ];
+-            let reply = chat_with_key(config, key.as_deref(), messages)
++            let reply = chat_with_key(config, key.as_deref(), messages, None)
+                 .await
+                 .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+             assert_eq!(reply.content, "```json\n{\"S1\": null}\n```", "{name}");
+@@ -788,12 +837,32 @@ mod tests {
+             assert_eq!(request.header("authorization"), *auth, "{name}");
+             let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+             assert_eq!(body["model"], "local-model", "{name}");
++            assert!(body.get("dictation").is_none());
+             assert_eq!(body["messages"][0]["role"], "system", "{name}");
+             assert_eq!(body["messages"][1]["content"], "hello", "{name}");
+             assert_eq!(body["reasoning_effort"], "low", "{name}");
+         }
+     }
 
-     let client = reqwest::Client::new();
-@@ -490,11 +517,27 @@
-                 ChatMessage::user("Hello".to_string()),
-             ],
-             temperature: 0.3,
-+            dictation: None,
-         };
-         let json = serde_json::to_string(&request).unwrap();
-         assert!(json.contains("gpt-4o-mini"));
-         assert!(json.contains("system"));
-         assert!(json.contains("Hello"));
-+        assert!(!json.contains("dictation"));
-+    }
-+
 +    #[test]
 +    fn dictation_session_metadata_serialization() {
 +        let request = ChatRequest {
 +            model: "local-proxy".into(),
 +            messages: rewrite_messages("Guten Morgen", "dictate"),
-+            temperature: 0.3,
-+            dictation: Some(serde_json::json!({ "wholeSession": false, "sessionStart": false, "language": "de" })),
++            temperature: Some(0.3),
++            reasoning_effort: None,
++            dictation: Some(DictationSession {
++                whole_session: false,
++                session_start: false,
++                language: "de".into(),
++            }),
 +        };
 +        let request = serde_json::to_value(request).unwrap();
 +        assert_eq!(request["dictation"]["wholeSession"], false);
 +        assert_eq!(request["dictation"]["sessionStart"], false);
 +        assert_eq!(request["dictation"]["language"], "de");
-     }
-
-     /// The framing every turn shares. Both callers depend on it: command mode
++    }
++
+     /// What a caller gets of a reply: the answer, never a thinking model's
+     /// reasoning in either marker style. A reply that is all reasoning, or
+     /// `null`, is empty, which every caller already refuses. Markers the

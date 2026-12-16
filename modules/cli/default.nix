@@ -51,7 +51,6 @@ in
       # Network and object storage
       awscli2
       (callPackage ./_s7cmd.nix { })
-      minio-client
       wget
 
       # Cryptography and checksums

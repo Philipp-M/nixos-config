@@ -1,25 +1,7 @@
-diff --git a/src/ipc.rs b/src/ipc.rs
---- a/src/ipc.rs
-+++ b/src/ipc.rs
-@@ -45,6 +45,14 @@
-     /// (or any other) stops recording, same as `toggle`.
-     #[serde(rename = "llm-command")]
-     LlmCommand {
-+        name: String,
-+    },
-+    #[serde(rename = "llm-command-start")]
-+    LlmCommandStart {
-+        name: String,
-+    },
-+    #[serde(rename = "llm-command-stop")]
-+    LlmCommandStop {
-         name: String,
-     },
-     /// Reprogram a named LLM command (see `[[llm_commands]]` `set_hotkey`):
 diff --git a/src/cli/main.rs b/src/cli/main.rs
 --- a/src/cli/main.rs
 +++ b/src/cli/main.rs
-@@ -86,6 +86,16 @@
+@@ -124,6 +124,16 @@ enum SubCmd {
          /// Name of the [[llm_commands]] entry to run.
          name: String,
      },
@@ -36,151 +18,268 @@ diff --git a/src/cli/main.rs b/src/cli/main.rs
      /// Reprogram a named LLM command from the current selection: highlight the
      /// new instruction text, then run this — it's saved to config and applied
      /// live. Pairs with an entry's `set_hotkey`.
-@@ -174,6 +184,12 @@
-         }
+@@ -505,6 +515,12 @@ async fn main() -> anyhow::Result<()> {
          SubCmd::LlmCommand { name } => {
              send_command(Command::LlmCommand { name }).await?;
-+        }
+         }
 +        SubCmd::LlmCommandStart { name } => {
 +            send_command(Command::LlmCommandStart { name }).await?;
 +        }
 +        SubCmd::LlmCommandStop { name } => {
 +            send_command(Command::LlmCommandStop { name }).await?;
-         }
++        }
          SubCmd::LlmCommandSet { name } => {
              send_command(Command::SetLlmInstruction { name }).await?;
+         }
+diff --git a/src/daemon/command_mode.rs b/src/daemon/command_mode.rs
+--- a/src/daemon/command_mode.rs
++++ b/src/daemon/command_mode.rs
+@@ -105,7 +105,23 @@ pub(crate) async fn collect_instruction_audio(
+     context: &DaemonContext,
+     label: &str,
+ ) -> Vec<i16> {
+-    let silence_timeout = context.config.general.silence_timeout_ms;
++    collect_instruction_audio_with_timeout(
++        audio_rx,
++        daemon_state,
++        context,
++        label,
++        context.config.general.silence_timeout_ms,
++    )
++    .await
++}
++
++async fn collect_instruction_audio_with_timeout(
++    audio_rx: Option<tokio::sync::mpsc::UnboundedReceiver<Vec<i16>>>,
++    daemon_state: &Mutex<DaemonState>,
++    context: &DaemonContext,
++    label: &str,
++    silence_timeout: u64,
++) -> Vec<i16> {
+     let mut auto_stop = AutoStopDetector::with_vad(
+         VadConfig::close(context.config.audio.vad()),
+         silence_timeout,
+@@ -596,6 +612,13 @@ async fn command_mode_background_inner(
+     Ok(())
+ }
+
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(crate) enum LlmCommandAction {
++    Toggle,
++    Start,
++    Stop,
++}
++
+ /// Handle a named `[[llm_commands]]` hotkey. A toggle-recording flavor of
+ /// plain dictation: first press starts recording, second press stops it and
+ /// runs the transcribed text through the command's fixed instruction via the
+@@ -605,9 +628,16 @@ pub(crate) async fn handle_llm_command(
+     daemon_state: Arc<Mutex<DaemonState>>,
+     context: Arc<DaemonContext>,
+     name: String,
++    action: LlmCommandAction,
+ ) -> Response {
+     let (current_state, _hold) = {
+         let mut ds = daemon_state.lock().await;
++        let state = ds.state_machine.state();
++        if (action == LlmCommandAction::Start && state != State::Idle)
++            || (action == LlmCommandAction::Stop && state != State::Recording)
++        {
++            return Response::Ok { state };
++        }
+         // An agent reply playing is stopped, not a reason to refuse.
+         crate::speak::stop_agent_playback(&mut ds, &context, "llm-command");
+         let state = ds.state_machine.state();
+@@ -623,18 +653,24 @@ pub(crate) async fn handle_llm_command(
+         State::Recording => {
+             // Second press: only stop if an llm-command session is active —
+             // mirrors handle_command_mode's own-flag check.
+-            let is_llm_command = {
+-                let ds = daemon_state.lock().await;
+-                ds.llm_command.is_some()
+-            };
+-            if !is_llm_command {
++            let mut ds = daemon_state.lock().await;
++            if action == LlmCommandAction::Stop
++                && !ds
++                    .llm_command
++                    .as_ref()
++                    .is_some_and(|command| command.name == name)
++            {
++                return Response::Ok {
++                    state: ds.state_machine.state(),
++                };
++            }
++            if ds.llm_command.is_none() {
+                 return Response::Error {
+                     message: "a dictation is active but not for an llm-command: use toggle, \
+                               command, or cancel"
+                         .to_string(),
+                 };
+             }
+-            let mut ds = daemon_state.lock().await;
+             if let Some(mut capture) = ds.audio_capture.take() {
+                 capture.stop();
+                 tokio::task::spawn_blocking(move || drop(capture));
+@@ -661,7 +697,12 @@ pub(crate) async fn handle_llm_command(
+                     {
+                         return refused;
+                     }
+-                    llm_command_start(daemon_state, Arc::clone(&context), entry).await
++                    let timeout = if action == LlmCommandAction::Start {
++                        0
++                    } else {
++                        context.config.general.silence_timeout_ms
++                    };
++                    llm_command_start(daemon_state, Arc::clone(&context), entry, timeout).await
+                 }
+                 None => Response::Error {
+                     message: format!("no llm_commands entry named '{name}' — check config.toml"),
+@@ -783,6 +824,7 @@ async fn llm_command_start(
+     daemon_state: Arc<Mutex<DaemonState>>,
+     context: Arc<DaemonContext>,
+     entry: llm::LlmCommandConfig,
++    silence_timeout: u64,
+ ) -> Response {
+     let llm_config = context.config.llm.clone().unwrap_or_default();
+
+@@ -853,7 +895,7 @@ async fn llm_command_start(
+     let ds_ref = Arc::clone(&daemon_state);
+     let ctx = Arc::clone(&context);
+     tokio::spawn(async move {
+-        llm_command_background(audio_rx, ds_ref, ctx).await;
++        llm_command_background(audio_rx, ds_ref, ctx, silence_timeout).await;
+     });
+
+     Response::Ok {
+@@ -876,9 +918,16 @@ async fn llm_command_background(
+     audio_rx: Option<tokio::sync::mpsc::UnboundedReceiver<Vec<i16>>>,
+     daemon_state: Arc<Mutex<DaemonState>>,
+     context: Arc<DaemonContext>,
++    silence_timeout: u64,
+ ) {
+-    let all_samples =
+-        collect_instruction_audio(audio_rx, &daemon_state, &context, "llm-command").await;
++    let all_samples = collect_instruction_audio_with_timeout(
++        audio_rx,
++        &daemon_state,
++        &context,
++        "llm-command",
++        silence_timeout,
++    )
++    .await;
+
+     // Claim the session context and enter Transcribing. `handle_cancel`
+     // takes the context under this same lock, so whoever locks first wins:
 diff --git a/src/daemon/main.rs b/src/daemon/main.rs
 --- a/src/daemon/main.rs
 +++ b/src/daemon/main.rs
-@@ -24,7 +24,10 @@
+@@ -29,7 +29,9 @@ mod selection;
  mod speak;
  mod startup;
 
 -use crate::command_mode::{handle_command_mode, handle_llm_command, handle_set_llm_instruction};
 +use crate::command_mode::{
-+    handle_command_mode, handle_llm_command, handle_llm_command_start, handle_llm_command_stop,
-+    handle_set_llm_instruction,
++    handle_command_mode, handle_llm_command, handle_set_llm_instruction, LlmCommandAction,
 +};
  use crate::context::{DaemonContext, DaemonState};
- use crate::dictation::{handle_cancel, handle_start, handle_stop, handle_toggle};
+ use crate::dictation::{handle_cancel, handle_hold, handle_toggle, HoldOrigin};
  use crate::factory::create_backend;
-@@ -294,6 +297,12 @@
+@@ -587,7 +589,15 @@ async fn handle_command(
+             },
          },
          Command::CommandMode => handle_command_mode(daemon_state, context).await,
-         Command::LlmCommand { name } => handle_llm_command(daemon_state, context, name).await,
+-        Command::LlmCommand { name } => handle_llm_command(daemon_state, context, name).await,
++        Command::LlmCommand { name } => {
++            handle_llm_command(daemon_state, context, name, LlmCommandAction::Toggle).await
++        }
 +        Command::LlmCommandStart { name } => {
-+            handle_llm_command_start(daemon_state, context, name).await
++            handle_llm_command(daemon_state, context, name, LlmCommandAction::Start).await
 +        }
 +        Command::LlmCommandStop { name } => {
-+            handle_llm_command_stop(daemon_state, context, name).await
++            handle_llm_command(daemon_state, context, name, LlmCommandAction::Stop).await
 +        }
          Command::SetLlmInstruction { name } => {
              handle_set_llm_instruction(daemon_state, context, name).await
          }
-diff --git a/src/daemon/command_mode.rs b/src/daemon/command_mode.rs
---- a/src/daemon/command_mode.rs
-+++ b/src/daemon/command_mode.rs
-@@ -586,7 +586,7 @@
-                 .find(|e| e.name == name)
-                 .cloned();
-             match entry {
--                Some(entry) => llm_command_start(daemon_state, context, entry).await,
-+                Some(entry) => llm_command_start(daemon_state, context, entry, false).await,
-                 None => Response::Error {
-                     message: format!("no llm_commands entry named '{name}' — check config.toml"),
-                 },
-@@ -600,6 +600,54 @@
-                 .to_string(),
+diff --git a/src/daemon/profile.rs b/src/daemon/profile.rs
+--- a/src/daemon/profile.rs
++++ b/src/daemon/profile.rs
+@@ -149,6 +149,7 @@ fn starts_work(cmd: &Command) -> bool {
+         | Command::Start { .. }
+         | Command::CommandMode
+         | Command::LlmCommand { .. }
++        | Command::LlmCommandStart { .. }
+         | Command::Speak
+         | Command::SpeakText { .. }
+         | Command::TranscribeRecovery { .. } => true,
+@@ -171,6 +172,7 @@ fn starts_work(cmd: &Command) -> bool {
          },
+         Command::Cancel
+         | Command::Stop
++        | Command::LlmCommandStop { .. }
+         | Command::Status
+         | Command::Info
+         | Command::Log { .. }
+diff --git a/src/daemon/recording.rs b/src/daemon/recording.rs
+--- a/src/daemon/recording.rs
++++ b/src/daemon/recording.rs
+@@ -2852,7 +2852,7 @@ mod tests {
+         drop(starting);
+         assert!(!runtime.session_busy());
      }
-+}
-+
-+pub(crate) async fn handle_llm_command_start(
-+    daemon_state: Arc<Mutex<DaemonState>>,
-+    context: Arc<DaemonContext>,
-+    name: String,
-+) -> Response {
-+    let state = daemon_state.lock().await.state_machine.state();
-+    if state != State::Idle {
-+        return Response::Ok { state };
-+    }
-+
-+    let entry = context
-+        .config
-+        .llm_commands
-+        .iter()
-+        .find(|entry| entry.name == name)
-+        .cloned();
-+    match entry {
-+        Some(entry) => llm_command_start(daemon_state, context, entry, true).await,
-+        None => Response::Error {
-+            message: format!("no llm_commands entry named '{name}' — check config.toml"),
-+        },
-+    }
-+}
-+
-+pub(crate) async fn handle_llm_command_stop(
-+    daemon_state: Arc<Mutex<DaemonState>>,
-+    context: Arc<DaemonContext>,
-+    name: String,
-+) -> Response {
-+    let (state, matches) = {
-+        let state = daemon_state.lock().await;
-+        (
-+            state.state_machine.state(),
-+            state
-+                .llm_command
-+                .as_ref()
-+                .is_some_and(|command| command.name == name),
+-    use crate::command_mode::{handle_command_mode, handle_llm_command};
++    use crate::command_mode::{handle_command_mode, handle_llm_command, LlmCommandAction};
+     use crate::context::{CommandModeContext, DaemonState, LlmCommandContext};
+     use crate::dictation::{handle_cancel, handle_toggle};
+     use std::sync::atomic::{AtomicUsize, Ordering};
+@@ -4804,8 +4804,13 @@ mod tests {
+             .update(|v| v.capturing = Some(active("rec")));
+         let ds = idle_dictation();
+
+-        let response =
+-            handle_llm_command(Arc::clone(&ds), Arc::clone(&context), "nope".into()).await;
++        let response = handle_llm_command(
++            Arc::clone(&ds),
++            Arc::clone(&context),
++            "nope".into(),
++            LlmCommandAction::Toggle,
 +        )
-+    };
-+    if state != State::Recording {
-+        return Response::Ok { state };
-+    }
-+    if !matches {
-+        return Response::Ok { state };
-+    }
-+    handle_llm_command(daemon_state, context, name).await
- }
-
- /// Reprogram a named LLM command from the current selection (its `set_hotkey`).
-@@ -697,6 +745,7 @@
-     daemon_state: Arc<Mutex<DaemonState>>,
-     context: Arc<DaemonContext>,
-     entry: llm::LlmCommandConfig,
-+    manual_stop: bool,
- ) -> Response {
-     let llm_config = context.config.llm.clone().unwrap_or_default();
-
-@@ -767,7 +816,7 @@
-     let ds_ref = Arc::clone(&daemon_state);
-     let ctx = Arc::clone(&context);
-     tokio::spawn(async move {
--        llm_command_background(audio_rx, ds_ref, ctx).await;
-+        llm_command_background(audio_rx, ds_ref, ctx, manual_stop).await;
-     });
-
-     Response::Ok {
-@@ -790,15 +839,20 @@
-     audio_rx: Option<tokio::sync::mpsc::UnboundedReceiver<Vec<i16>>>,
-     daemon_state: Arc<Mutex<DaemonState>>,
-     context: Arc<DaemonContext>,
-+    manual_stop: bool,
- ) {
-     let silence_timeout = context.config.general.silence_timeout_ms;
--    let mut auto_stop = AutoStopDetector::new(SILENCE_RMS_THRESHOLD, silence_timeout, SAMPLE_RATE);
-+    let mut auto_stop = (!manual_stop)
-+        .then(|| AutoStopDetector::new(SILENCE_RMS_THRESHOLD, silence_timeout, SAMPLE_RATE));
-     let mut all_samples: Vec<i16> = Vec::new();
-
-     if let Some(mut rx) = audio_rx {
-         while let Some(chunk) = rx.recv().await {
-             all_samples.extend_from_slice(&chunk);
--            if auto_stop.feed(&chunk) {
-+            if auto_stop
-+                .as_mut()
-+                .is_some_and(|detector| detector.feed(&chunk))
-+            {
-                 info!("llm-command: silence auto-stop");
-                 let mut ds = daemon_state.lock().await;
-                 if let Some(mut capture) = ds.audio_capture.take() {
++        .await;
+         assert!(
+             matches!(&response, Response::Error { message } if message.contains("no llm_commands entry")),
+             "{response:?}"
+@@ -5046,8 +5051,13 @@ mod tests {
+                 llm_config: Default::default(),
+             });
+         }
+-        let response =
+-            handle_llm_command(Arc::clone(&ds), Arc::clone(&context), "german".into()).await;
++        let response = handle_llm_command(
++            Arc::clone(&ds),
++            Arc::clone(&context),
++            "german".into(),
++            LlmCommandAction::Toggle,
++        )
++        .await;
+         assert!(
+             matches!(
+                 response,
+diff --git a/src/ipc.rs b/src/ipc.rs
+--- a/src/ipc.rs
++++ b/src/ipc.rs
+@@ -59,6 +59,14 @@ pub enum Command {
+     LlmCommand {
+         name: String,
+     },
++    #[serde(rename = "llm-command-start")]
++    LlmCommandStart {
++        name: String,
++    },
++    #[serde(rename = "llm-command-stop")]
++    LlmCommandStop {
++        name: String,
++    },
+     /// Reprogram a named LLM command (see `[[llm_commands]]` `set_hotkey`):
+     /// the currently selected text becomes the command's new instruction,
+     /// saved to config and applied live. No recording, LLM call, or typing.

@@ -27,7 +27,7 @@ in
         elixir-ls
         nixd
         marksman
-        ltex-ls
+        ltex-ls-plus
         solargraph
         go
         gopls
@@ -216,7 +216,7 @@ in
               args = [ "--semantic-tokens=true" ];
               config.nixd.formatting.command = [ "${nixpkgs-fmt}/bin/nixpkgs-fmt" ];
             };
-            ltex-ls.command = "ltex-ls";
+            ltex-ls.command = "ltex-ls-plus";
             rust-analyzer.config.rust-analyzer =
               let toolchain = rustToolchain pkgs; in {
                 cargo.sysroot = "${toolchain}";
