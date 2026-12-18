@@ -7,6 +7,7 @@ in
   flake.nixosConfigurations.aura = inputs.nixpkgs.lib.nixosSystem {
     modules = [
       nixos.common
+      nixos.persistent-nix
       nixos.personal-login
       nixos.battery
       nixos.aura
@@ -58,11 +59,7 @@ in
     };
 
     fileSystems = {
-      "${persistent}" = {
-        device = "/dev/disk/by-uuid/0dd94b8f-2cb0-40cc-b444-e301efe30f12";
-        fsType = "xfs";
-        neededForBoot = true;
-      };
+      "${persistent}".device = "/dev/disk/by-uuid/0dd94b8f-2cb0-40cc-b444-e301efe30f12";
       "/boot" = { device = "/dev/disk/by-uuid/CB84-48C8"; fsType = "vfat"; };
       # root on tmpfs
       "/" = { device = "none"; fsType = "tmpfs"; options = [ "defaults" "size=32G" "mode=755" ]; };
@@ -85,7 +82,6 @@ in
     environment.persistence."${persistent}" = {
       hideMounts = true;
       directories = [
-        "/nix"
         "/var/log"
         "/var/lib/nixos"
         "/var/lib/blueman"

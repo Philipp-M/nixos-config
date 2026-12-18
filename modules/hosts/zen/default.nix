@@ -7,6 +7,7 @@ in
   flake.nixosConfigurations.zen = inputs.nixpkgs.lib.nixosSystem {
     modules = [
       nixos.common
+      nixos.persistent-nix
       nixos.personal-login
       nixos.nvidia
       nixos.audio-production
@@ -82,15 +83,20 @@ in
       '';
     };
 
+    # The manager default also covers mounts, but skips oneshot services.
+    systemd.settings.Manager.DefaultTimeoutStartSec = "40s";
+    systemd.packages = [
+      (pkgs.writeTextDir "lib/systemd/system/service.d/start-timeout.conf" ''
+        [Service]
+        TimeoutStartSec=${config.systemd.settings.Manager.DefaultTimeoutStartSec}
+      '')
+    ];
+
     # disk configuration
     # root on tmpfs and persistence via impermanence
 
     fileSystems = {
-      "${persistent}" = {
-        device = "/dev/disk/by-uuid/380825df-720f-4f14-bf5e-cf448c723131";
-        fsType = "xfs";
-        neededForBoot = true;
-      };
+      "${persistent}".device = "/dev/disk/by-uuid/380825df-720f-4f14-bf5e-cf448c723131";
       "/nix/var/nix/builds" = {
         device = "none";
         fsType = "tmpfs";
@@ -98,16 +104,17 @@ in
         depends = [ "/nix" ];
       };
       "/boot" = { device = "/dev/disk/by-uuid/90D9-9D03"; fsType = "vfat"; };
+      # Neither the data pool nor its bind mounts should be required for boot.
       # impermanence doesn't support yet direct bind mounts (without the path prefix on the persistent device)
-      "/home/philm/Music" = { device = "/data/media/Music"; fsType = "none"; options = [ "bind" ]; depends = [ "/data/media" ]; };
-      "/data/games" = { device = "data/games"; fsType = "zfs"; };
-      "/data/media" = { device = "data/media"; fsType = "zfs"; };
-      "/data/datasets" = { device = "data/datasets"; fsType = "zfs"; };
-      "/data/backup" = { device = "data/backup"; fsType = "zfs"; };
-      "/data/audio" = { device = "data/audio"; fsType = "zfs"; };
-      "/data/photos" = { device = "data/photos"; fsType = "zfs"; };
+      "/home/philm/Music" = { device = "/data/media/Music"; fsType = "none"; options = [ "bind" "nofail" ]; depends = [ "/data/media" ]; };
+      "/data/games" = { device = "data/games"; fsType = "zfs"; options = [ "nofail" ]; };
+      "/data/media" = { device = "data/media"; fsType = "zfs"; options = [ "nofail" ]; };
+      "/data/datasets" = { device = "data/datasets"; fsType = "zfs"; options = [ "nofail" ]; };
+      "/data/backup" = { device = "data/backup"; fsType = "zfs"; options = [ "nofail" ]; };
+      "/data/audio" = { device = "data/audio"; fsType = "zfs"; options = [ "nofail" ]; };
+      "/data/photos" = { device = "data/photos"; fsType = "zfs"; options = [ "nofail" ]; };
       # "/tank/media" = { device = "tank/media"; fsType = "zfs"; neededForBoot = true; };
-      "/home/philm/Photos" = { device = "/data/photos"; fsType = "none"; options = [ "bind" ]; depends = [ "/data/photos" ]; };
+      "/home/philm/Photos" = { device = "/data/photos"; fsType = "none"; options = [ "bind" "nofail" ]; depends = [ "/data/photos" ]; };
       # root on tmpfs
       "/" = { device = "none"; fsType = "tmpfs"; options = [ "defaults" "size=64G" "mode=755" ]; };
     };
@@ -117,7 +124,6 @@ in
     environment.persistence."${persistent}" = {
       hideMounts = true;
       directories = [
-        "/nix"
         "/var/log"
         "/var/lib/nixos"
         "/var/lib/blueman"
