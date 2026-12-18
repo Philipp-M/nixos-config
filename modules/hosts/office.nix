@@ -86,8 +86,6 @@ in
     };
 
     nix.settings.max-jobs = lib.mkDefault 12;
-    # High-DPI console
-    console.font = lib.mkDefault "${pkgs.terminus_font}/share/consolefonts/ter-u28n.psf.gz";
 
     home-manager.users.philm = { config, ... }:
     let flake = "${config.home.homeDirectory}/dev/personal/dotfiles"; in {

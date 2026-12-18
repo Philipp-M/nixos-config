@@ -36,7 +36,7 @@ in
     i18n.defaultLocale = "en_IE.UTF-8";
 
     console.keyMap = "colemak";
-    console.font = "Lat2-Terminus16";
+    boot.kernelParams = [ "fbcon=font:VGA8x16" ];
 
     # Set your time zone.
     time.timeZone = "Europe/Vienna";

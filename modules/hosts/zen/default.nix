@@ -44,14 +44,19 @@ in
     virtualisation.docker.enableNvidia = true;
 
     boot = {
-      initrd.availableKernelModules = [ "nvme" "xhci_pci" "ahci" "usbhid" "uas" "sd_mod" ];
+      initrd.availableKernelModules = [ "nvme" "xhci_pci" "ahci" "usbhid" "uas" "sd_mod" "nvidia_drm" ];
+      # Start alongside udev after the GPU reset so disk discovery can proceed.
+      initrd.systemd.services.gpu-unlock = lib.mkIf config.hardware.nvidia.gpuUnlock.enable {
+        wants = [ "modprobe@nvidia_drm.service" ];
+        before = [ "modprobe@nvidia_drm.service" ];
+      };
       kernel.sysctl."vm.swappiness" = lib.mkForce 1;
       kernel.sysctl."vm.vfs_cache_pressure" = 200;
       kernelParams = [
         "nordrand"
         "amd_iommu=fullflush"
         "preempt=full"
-        "initcall_blacklist=simpledrm_platform_driver_init"
+        "video=efifb:auto"
         "nvme_core.default_ps_max_latency_us=0"
         "pcie_aspm=off"
         "pcie_port_pm=off"
@@ -60,6 +65,7 @@ in
       zfs.requestEncryptionCredentials = false;
       zfs.package = pkgs.zfs_unstable;
       zfs.forceImportRoot = true;
+      zfs.forceImportAll = true;
       # kernelPackages = pkgs.linuxPackages_6_1;
       extraModulePackages = [ config.boot.kernelPackages.zenpower ];
       kernelModules = [ "kvm-amd" "snd-seq" "snd-rawmidi" "snd-virmidi" ];
@@ -94,7 +100,7 @@ in
       "/boot" = { device = "/dev/disk/by-uuid/90D9-9D03"; fsType = "vfat"; };
       # impermanence doesn't support yet direct bind mounts (without the path prefix on the persistent device)
       "/home/philm/Music" = { device = "/data/media/Music"; fsType = "none"; options = [ "bind" ]; depends = [ "/data/media" ]; };
-      "/data/games" = { device = "data/games"; fsType = "zfs"; neededForBoot = true; };
+      "/data/games" = { device = "data/games"; fsType = "zfs"; };
       "/data/media" = { device = "data/media"; fsType = "zfs"; };
       "/data/datasets" = { device = "data/datasets"; fsType = "zfs"; };
       "/data/backup" = { device = "data/backup"; fsType = "zfs"; };
@@ -259,15 +265,10 @@ in
       hostId = "80e43ffd";
       hostName = "zen";
       nameservers = [ "1.1.1.1" "8.8.8.8" ];
-      networkmanager = {
-        enable = true;
-        dns = "none";
-      };
-      interfaces = {
-        enp38s0.useDHCP = true;
-        enp39s0.useDHCP = true;
-        wlo1.useDHCP = false;
-      };
+      networkmanager.enable = false;
+      useNetworkd = true;
+      interfaces.enp39s0.ipv4.addresses = [{ address = "192.168.0.2"; prefixLength = 24; }];
+      defaultGateway = { address = "192.168.0.1"; interface = "enp39s0"; };
     };
 
     services.samba = {
@@ -403,9 +404,6 @@ in
 
     # reduce jobs, as otherwise a lot of swapping occurs (which I guess slows down the building process)
     nix.settings.max-jobs = lib.mkDefault 1;
-    # High-DPI console
-    console.font =
-      lib.mkDefault "${pkgs.terminus_font}/share/consolefonts/ter-u28n.psf.gz";
 
     environment.systemPackages = with pkgs; [
       (import ../../../secrets/nix-expressions/toggle-light.nix { inherit pkgs; })
