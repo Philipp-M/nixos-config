@@ -218,14 +218,14 @@ in
             };
             ltex-ls.command = "ltex-ls-plus";
             rust-analyzer.config.rust-analyzer =
-              let toolchain = rustToolchain pkgs; in {
-                cargo.sysroot = "${toolchain}";
+              let rust-toolchain = rustToolchain pkgs; in {
+                cargo.sysroot = "${rust-toolchain}";
                 cargo.loadOutDirsFromCheck = true;
                 cargo.features = "all";
                 checkOnSave.command = "clippy";
                 procMacro = {
                   enable = true;
-                  server = "${toolchain}/libexec/rust-analyzer-proc-macro-srv";
+                  server = "${rust-toolchain}/libexec/rust-analyzer-proc-macro-srv";
                 };
                 lens = { references = true; methodReferences = true; };
                 completion.autoimport.enable = true;

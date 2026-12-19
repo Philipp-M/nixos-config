@@ -12,11 +12,12 @@ in
   };
 
   flake.modules.nixos.office = { config, lib, pkgs, ... }: {
-    imports = [ ./_office-hardware.nix ../../secrets/nix-expressions/office.nix ];
+    imports = [ ../../secrets/nix-expressions/office.nix ];
 
     networking.hostName = "WS02";
 
     hardware = {
+      cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
       enableRedistributableFirmware = true;
       bluetooth.enable = true;
       nvidia = {
@@ -30,6 +31,8 @@ in
     };
 
     boot = {
+      initrd.availableKernelModules = [ "xhci_pci" "ahci" "nvme" "usbhid" "sd_mod" "sr_mod" ];
+      kernelModules = [ "kvm-intel" ];
       kernelParams = [
         "pci=nomsi"
         "nvidia_drm.fbdev=1"
@@ -45,6 +48,15 @@ in
         options bluetooth disable_ertm=1
       '';
     };
+
+    fileSystems = {
+      "/" = { device = "/dev/disk/by-uuid/73460429-94ea-47cb-a5d4-eef3ed6b366d"; fsType = "ext4"; };
+      "/boot" = { device = "/dev/disk/by-uuid/2B66-0E14"; fsType = "vfat"; };
+      "/media/Data" = { device = "/dev/disk/by-uuid/fbf98990-3943-45c2-b11b-6f8bf8db66f5"; fsType = "btrfs"; };
+    };
+    swapDevices = [{ device = "/dev/disk/by-uuid/d853a460-d85f-48c0-9b85-50cc22dcc8c2"; }];
+
+    powerManagement.cpuFreqGovernor = lib.mkDefault "powersave";
 
     networking.interfaces.enp0s31f6.useDHCP = true;
     networking.interfaces.wlp5s0.useDHCP = false;
@@ -88,13 +100,13 @@ in
     nix.settings.max-jobs = lib.mkDefault 12;
 
     home-manager.users.philm = { config, ... }:
-    let flake = "${config.home.homeDirectory}/dev/personal/dotfiles"; in {
+    let dotfiles = "${config.home.homeDirectory}/dev/personal/dotfiles"; in {
       services.blueman-applet.enable = true;
       programs.fish.shellAliases = {
         # The flake output is office, but the hostname is WS02.
-        update-boot = lib.mkForce "nixos-rebuild boot --sudo --flake ${flake}#office";
-        upgrade = lib.mkForce "nix flake update --flake ${flake} && nixos-rebuild switch --sudo --flake ${flake}#office";
-        update = lib.mkForce "nixos-rebuild switch --sudo --flake ${flake}#office";
+        update-boot = lib.mkForce "nixos-rebuild boot --sudo --flake ${dotfiles}#office";
+        upgrade = lib.mkForce "nix flake update --flake ${dotfiles} && nixos-rebuild switch --sudo --flake ${dotfiles}#office";
+        update = lib.mkForce "nixos-rebuild switch --sudo --flake ${dotfiles}#office";
       };
     };
   };

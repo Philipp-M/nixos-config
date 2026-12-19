@@ -6,7 +6,7 @@
   };
 
   homeModules.fish = { pkgs, config, ... }:
-    let flake = "${config.home.homeDirectory}/dev/personal/dotfiles"; in {
+    let dotfiles = "${config.home.homeDirectory}/dev/personal/dotfiles"; in {
     programs.fish = {
       enable = true;
       plugins = [{ name = "fzf"; src = inputs.fzf-fish; }];
@@ -33,9 +33,9 @@
         # package/dependency management
         nx = "NIXPKGS_ALLOW_UNFREE=1 nix-shell --command fish";
         nxd = "NIXPKGS_ALLOW_UNFREE=1 nix develop --command fish";
-        upgrade = "nix flake update --flake ${flake} && nixos-rebuild switch --sudo --flake ${flake}";
-        update = "nixos-rebuild switch --sudo --flake ${flake} --log-format internal-json -v -L &| ${pkgs.nix-output-monitor}/bin/nom --json; return $pipestatus[1]";
-        update-boot = "nixos-rebuild boot --sudo --flake ${flake}";
+        upgrade = "nix flake update --flake ${dotfiles} && nixos-rebuild switch --sudo --flake ${dotfiles}";
+        update = "nixos-rebuild switch --sudo --flake ${dotfiles} --log-format internal-json -v -L &| ${pkgs.nix-output-monitor}/bin/nom --json; return $pipestatus[1]";
+        update-boot = "nixos-rebuild boot --sudo --flake ${dotfiles}";
         enter = "cd"; # TODO make this fancy with nix-shell and nix develop
         # shortcuts for changing the directory
         cdate = "date +%Y%m%d%H%M";

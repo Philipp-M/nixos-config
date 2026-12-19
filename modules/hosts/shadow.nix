@@ -13,11 +13,7 @@ in
     ];
   };
 
-  flake.modules.nixos.shadow = { config, lib, pkgs, modulesPath, ... }: {
-    imports = [
-      (modulesPath + "/installer/scan/not-detected.nix")
-    ];
-
+  flake.modules.nixos.shadow = { config, lib, pkgs, ... }: {
     nix.settings.max-jobs = lib.mkDefault 4;
 
     boot = {

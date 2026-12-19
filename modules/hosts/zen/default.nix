@@ -17,11 +17,8 @@ in
     ];
   };
 
-  flake.modules.nixos.zen = { config, lib, pkgs, modulesPath, ... }: {
-    imports = [
-      (modulesPath + "/installer/scan/not-detected.nix")
-      (import ../../../secrets/nix-expressions/zen.nix { inherit persistent; })
-    ];
+  flake.modules.nixos.zen = { config, lib, pkgs, ... }: {
+    imports = [ (import ../../../secrets/nix-expressions/zen.nix { inherit persistent; }) ];
 
     hardware = {
       cpu.amd.updateMicrocode = true;
