@@ -75,6 +75,7 @@ in
       ssh
       starship
       tmux
+      zellij
     ];
 
     home.sessionVariables.EDITOR = "hx";
@@ -82,6 +83,5 @@ in
     programs.nushell.enable = true;
     programs.zoxide.enable = true;
     programs.bat.enable = true;
-    programs.zellij.enable = true;
   };
 }

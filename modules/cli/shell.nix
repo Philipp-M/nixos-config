@@ -1,4 +1,7 @@
-{ inputs, ... }:
+{ inputs, config, ... }:
+let
+  inherit (config.flake.modules.homeManager) theme;
+in
 {
   flake.modules.nixos.fish = { pkgs, ... }: {
     programs.fish.enable = true;
@@ -87,6 +90,35 @@
         set -g default-terminal "alacritty"
         set-option -ga terminal-overrides "alacritty:Tc"
       '';
+    };
+  };
+
+  homeModules.zellij = { config, ... }: {
+    imports = [ theme ];
+
+    programs.zellij = {
+      enable = true;
+
+      settings = with config.theme.base16.colors; {
+        theme = "base16";
+        themes.base16 = {
+          fg = "#${base05.hex.rgb}";
+          bg = "#${base00.hex.rgb}";
+          black = "#${base00.hex.rgb}";
+          red = "#${base08.hex.rgb}";
+          green = "#${base0B.hex.rgb}";
+          yellow = "#${base0A.hex.rgb}";
+          blue = "#${base0D.hex.rgb}";
+          magenta = "#${base0E.hex.rgb}";
+          cyan = "#${base0C.hex.rgb}";
+          white = "#${base05.hex.rgb}";
+          orange = "#${base09.hex.rgb}";
+        };
+
+        scroll_buffer_size = 1000000;
+        show_startup_tips = false;
+        ui.pane_frames.rounded_corners = true;
+      };
     };
   };
 }
