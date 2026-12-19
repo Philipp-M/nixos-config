@@ -48,26 +48,6 @@ in
     };
   };
 
-  flake.modules.nixos.persistent-nix = {
-    environment.persistence."/persistent".directories = [ "/nix" ];
-    fileSystems."/persistent" = {
-      fsType = "xfs";
-      neededForBoot = true;
-      # Avoid a shutdown dependency on fsck.xfs, normally a no-op.
-      noCheck = true;
-    };
-
-    # Losing x-initrd.mount at switch-root makes systemd stop /persistent
-    # and thus /nix/store too early. https://github.com/systemd/systemd/issues/15266
-    systemd.units."persistent.mount" = {
-      overrideStrategy = "asDropin";
-      text = ''
-        [Unit]
-        DefaultDependencies=no
-      '';
-    };
-  };
-
   flake.modules.nixos.storage = { pkgs, ... }: {
     services.udisks2.enable = true;
 
