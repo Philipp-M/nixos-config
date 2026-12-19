@@ -1,5 +1,8 @@
+{ inputs, ... }:
 {
   flake.modules.nixos.persistence = {
+    imports = [ inputs.impermanence.nixosModules.impermanence ];
+
     fileSystems."/persistent" = {
       fsType = "xfs";
       neededForBoot = true;
@@ -78,6 +81,7 @@
           ".codex"
           ".claude"
           ".config/calibre"
+          ".config/blender"
           ".config/cantata"
           ".config/Cantata"
           ".config/chromium"

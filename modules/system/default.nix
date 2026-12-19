@@ -1,11 +1,10 @@
-{ inputs, config, ... }:
+{ config, ... }:
 let
   inherit (config.flake.modules) nixos;
 in
 {
   flake.modules.nixos.common = { config, lib, pkgs, ... }: {
     imports = [
-      inputs.impermanence.nixosModules.impermanence
       nixos.nix
       nixos.storage
       nixos.virtualisation

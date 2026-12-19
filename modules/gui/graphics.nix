@@ -20,12 +20,9 @@
     ];
   };
 
-  homeModules.blender = { pkgs, lib, config, options, osConfig ? { }, ... }:
+  homeModules.blender = { pkgs, ... }:
   let
     ps = pkgs.blender.pythonPackages;
-    persistentHomes = lib.filterAttrs
-      (_: storage: builtins.hasAttr config.home.username storage.users)
-      (osConfig.environment.persistence or { });
 
     photogrammetry = pkgs.fetchFromGitHub {
       owner = "SBCV";
@@ -120,13 +117,6 @@
     });
   in
   {
-    home = {
-      packages = [ blender ];
-    } // lib.optionalAttrs (options.home ? persistence) {
-      persistence = lib.mapAttrs (_: storage: {
-        inherit (storage) hideMounts;
-        directories = [ ".config/blender" ];
-      }) persistentHomes;
-    };
+    home.packages = [ blender ];
   };
 }
