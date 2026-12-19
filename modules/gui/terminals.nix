@@ -3,7 +3,7 @@ let
   inherit (config.flake.modules.homeManager) theme;
 in
 {
-  homeModules.alacritty = { config, ... }: {
+  flake.modules.homeManager.alacritty = { config, ... }: {
     imports = [ theme ];
 
     # set alacritty as the default terminal if enabled
@@ -41,7 +41,7 @@ in
     };
   };
 
-  homeModules.kitty = { pkgs, config, ... }: {
+  flake.modules.homeManager.kitty = { pkgs, config, ... }: {
     imports = [ theme ];
 
     # set kitty as the default terminal if enabled

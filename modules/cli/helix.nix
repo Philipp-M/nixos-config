@@ -8,7 +8,7 @@ in
     environment.sessionVariables.EDITOR = "${config.home-manager.users.philm.programs.helix.package}/bin/hx";
   };
 
-  homeModules.helix = { pkgs, lib, config, ... }: {
+  flake.modules.homeManager.helix = { pkgs, lib, config, ... }: {
     imports = [ theme ];
 
     programs.helix = {

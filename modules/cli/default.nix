@@ -66,7 +66,7 @@ in
     ];
   };
 
-  homeModules.cli = {
+  flake.modules.homeManager.cli = {
     imports = with homeManager; [
       inputs.nix-index-database.homeModules.nix-index
       fish

@@ -81,7 +81,7 @@
     ];
   };
 
-  homeModules.niri = { pkgs, lib, osConfig ? { }, ... }:
+  flake.modules.homeManager.niri = { pkgs, lib, osConfig ? { }, ... }:
   let
     voiceControl = osConfig.services.voiceControl or { };
     mouseButtonName = button: {

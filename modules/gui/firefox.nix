@@ -3,7 +3,7 @@ let
   inherit (config.flake.modules.homeManager) theme;
 in
 {
-  homeModules.firefox = { pkgs, lib, config, ... }:
+  flake.modules.homeManager.firefox = { pkgs, lib, config, ... }:
   let
     addonId = "s3-console@local";
 

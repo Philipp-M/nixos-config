@@ -1,5 +1,5 @@
 {
-  homeModules.ssh = { lib, ... }: {
+  flake.modules.homeManager.ssh = { lib, ... }: {
     home.file.".ssh/config".target = ".ssh/config_source";
 
     home.activation.installSshConfig =

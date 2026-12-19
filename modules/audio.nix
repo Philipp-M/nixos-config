@@ -83,7 +83,7 @@
     home-manager.users.philm.imports = [ config.flake.modules.homeManager.mpd ];
   };
 
-  homeModules.mpd = { pkgs, ... }: {
+  flake.modules.homeManager.mpd = { pkgs, ... }: {
     services.mpd = {
       enable = true;
       musicDirectory = "~/Music";

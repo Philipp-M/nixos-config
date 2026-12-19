@@ -29,13 +29,24 @@
   };
 
   outputs = inputs:
-    inputs.flake-parts.lib.mkFlake { inherit inputs; } ({ lib, ... }: {
-      systems = [ "x86_64-linux" ];
+    inputs.flake-parts.lib.mkFlake { inherit inputs; } ({ lib, moduleLocation, ... }: {
+      config.systems = [ "x86_64-linux" ];
+
+      # flake-parts' modules option omits keys. Give each export a stable identity
+      # so importing a group and one of its members evaluates the member only once.
+      options.flake.modules = lib.mkOption {
+        type = lib.types.lazyAttrsOf (lib.types.lazyAttrsOf lib.types.deferredModule);
+        apply = lib.mapAttrs (class: lib.mapAttrs (name: module:
+          { ... }: {
+            _class = class;
+            key = "${toString moduleLocation}#modules.${class}.${name}";
+            imports = [ module ];
+          }));
+      };
 
       # Underscore-prefixed helpers are imported by their owning topic.
-      imports = [ inputs.flake-parts.flakeModules.modules ]
-        ++ builtins.filter
-          (path: lib.hasSuffix ".nix" path && !lib.hasPrefix "_" (baseNameOf path))
-          (lib.filesystem.listFilesRecursive ./modules);
+      imports = builtins.filter
+        (path: lib.hasSuffix ".nix" path && !lib.hasPrefix "_" (baseNameOf path))
+        (lib.filesystem.listFilesRecursive ./modules);
     });
 }

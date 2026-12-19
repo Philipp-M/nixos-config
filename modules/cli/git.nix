@@ -11,7 +11,7 @@
     ];
   };
 
-  homeModules.git = { pkgs, lib, ... }: {
+  flake.modules.homeManager.git = { pkgs, lib, ... }: {
     programs.gitui.enable = true;
     programs.difftastic = {
       enable = true;

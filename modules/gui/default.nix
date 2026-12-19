@@ -75,7 +75,7 @@ in
     ];
   };
 
-  homeModules.gui = { pkgs, ... }: {
+  flake.modules.homeManager.gui = { pkgs, ... }: {
     imports = with homeManager; [
       alacritty
       blender

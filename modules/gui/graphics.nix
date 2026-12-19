@@ -20,7 +20,7 @@
     ];
   };
 
-  homeModules.blender = { pkgs, ... }:
+  flake.modules.homeManager.blender = { pkgs, ... }:
   let
     ps = pkgs.blender.pythonPackages;
 

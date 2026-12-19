@@ -4,7 +4,7 @@
     environment.systemPackages = [ pkgs.mpv ];
   };
 
-  homeModules.mpv = { lib, ... }: {
+  flake.modules.homeManager.mpv = { lib, ... }: {
     programs.mpv = {
       enable = true;
       config = {

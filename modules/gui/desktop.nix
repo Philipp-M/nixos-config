@@ -71,7 +71,7 @@ in
     ];
   };
 
-  homeModules.desktop-environment = { pkgs, config, ... }: {
+  flake.modules.homeManager.desktop-environment = { pkgs, config, ... }: {
     imports = with homeManager; [
       theme
       niri
@@ -266,7 +266,7 @@ in
     services.easyeffects.enable = true;
   };
 
-  homeModules.waybar = { config, ... }: {
+  flake.modules.homeManager.waybar = { config, ... }: {
     imports = [ homeManager.theme ];
 
     programs.waybar = {
@@ -415,7 +415,7 @@ in
     };
   };
 
-  homeModules.wallpaper = { config, lib, pkgs, ... }:
+  flake.modules.homeManager.wallpaper = { config, lib, pkgs, ... }:
   {
     options.modules.gui.desktop-environment.wallpaperPath = lib.mkOption {
       type = lib.types.str;

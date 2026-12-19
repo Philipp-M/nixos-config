@@ -3,7 +3,7 @@ let
   inherit (config.flake.modules.homeManager) theme;
 in
 {
-  homeModules.zed-editor = { pkgs, lib, config, ... }:
+  flake.modules.homeManager.zed-editor = { pkgs, lib, config, ... }:
   let
     c = config.theme.base16.colors;
     themeName = builtins.replaceStrings [ "-" ] [ " " ] config.theme.base16.name;

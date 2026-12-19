@@ -8,7 +8,7 @@ in
     users.users.philm.shell = pkgs.fish;
   };
 
-  homeModules.fish = { pkgs, config, ... }:
+  flake.modules.homeManager.fish = { pkgs, config, ... }:
     let dotfiles = "${config.home.homeDirectory}/dev/personal/dotfiles"; in {
     programs.fish = {
       enable = true;
@@ -52,7 +52,7 @@ in
     };
   };
 
-  homeModules.starship = { pkgs, lib, config, ... }: {
+  flake.modules.homeManager.starship = { pkgs, lib, config, ... }: {
     programs.starship = {
       enable = true;
       settings = {
@@ -80,7 +80,7 @@ in
     '';
   };
 
-  homeModules.tmux = {
+  flake.modules.homeManager.tmux = {
     programs.tmux = {
       enable = true;
       extraConfig = ''
@@ -93,7 +93,7 @@ in
     };
   };
 
-  homeModules.zellij = { config, ... }: {
+  flake.modules.homeManager.zellij = { config, ... }: {
     imports = [ theme ];
 
     programs.zellij = {

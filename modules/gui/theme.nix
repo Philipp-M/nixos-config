@@ -16,7 +16,7 @@
     };
   };
 
-  homeModules.theme = { pkgs, lib, config, ... }:
+  flake.modules.homeManager.theme = { pkgs, lib, config, ... }:
   let inherit (lib) concatStrings mapAttrsToList mkOption types; in
   {
     imports = [

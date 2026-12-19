@@ -1,18 +1,6 @@
-{ inputs, config, lib, moduleLocation, ... }:
+{ inputs, ... }:
 {
-  # A group and one of its members can both be imported. Give each exported
-  # module a single identity so Home Manager evaluates it only once.
-  options.homeModules = lib.mkOption {
-    type = lib.types.lazyAttrsOf lib.types.deferredModule;
-    apply = lib.mapAttrs (name: module: {
-      key = "${toString moduleLocation}#homeManager.${name}";
-      imports = [ module ];
-    });
-  };
-
-  config.flake.modules.homeManager = config.homeModules;
-
-  config.flake.modules.nixos.home-manager = {
+  flake.modules.nixos.home-manager = {
     imports = [ inputs.home-manager.nixosModules.home-manager ];
 
     home-manager.useUserPackages = true;
