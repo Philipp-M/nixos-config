@@ -9,7 +9,6 @@ in
       nixos.storage
       nixos.virtualisation
       nixos.networking
-      nixos.users
       nixos.home-manager
       nixos.secrets
       nixos.hardware
@@ -28,6 +27,31 @@ in
 
     boot.extraModulePackages = [ config.boot.kernelPackages.v4l2loopback.out ];
     boot.kernelModules = [ "v4l2loopback" ];
+
+    # Members of wheel can run sudo without a password.
+    security.polkit.enable = true;
+    security.sudo.enable = true;
+    security.sudo.wheelNeedsPassword = false;
+
+    users.users.philm = {
+      uid = 1000;
+      isNormalUser = true;
+      extraGroups = [
+        "input"
+        "uinput"
+        "audio"
+        "dialout"
+        "networkmanager"
+        "systemd-journal"
+        "adbusers"
+        "realtime"
+        "video"
+        "power"
+        "wheel" # Enable ‘sudo’ for the user.
+        "docker"
+      ];
+    };
+    users.extraGroups.vboxusers.members = [ "philm" ];
 
     system.stateVersion = "22.11";
 
@@ -85,5 +109,27 @@ in
       spice-gtk
       docker-compose
     ];
+  };
+
+  flake.modules.nixos.networking = { pkgs, ... }: {
+    environment.systemPackages = with pkgs; [
+      kubo
+      openvpn
+    ];
+
+    networking.useDHCP = false;
+    # debugging of local webservices from external devices like smartphones
+    networking.firewall.allowedTCPPorts = [ 80 443 8080 8081 8000 8001 3000 6600 7201 ];
+    networking.firewall.allowedUDPPorts = [ 80 443 8080 8081 8000 8001 3000 6600 7201 ];
+    networking.firewall.allowedTCPPortRanges = [{ from = 1714; to = 1764; }];
+    networking.firewall.allowedUDPPortRanges = [{ from = 1714; to = 1764; }];
+
+    # Enable the OpenSSH daemon.
+    services.openssh = {
+      enable = true;
+      settings.PermitRootLogin = "yes";
+      settings.X11Forwarding = true;
+    };
+    services.vnstat.enable = true;
   };
 }
