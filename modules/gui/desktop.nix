@@ -385,9 +385,12 @@ in
         }
 
         #workspaces button {
-          padding: 0 0;
-          margin: 0 0;
-          /* color: #${config.theme.base16.colors.base07.hex.rgb}; */
+          padding: 0;
+          margin: 0;
+        }
+
+        /* Waybar 0.16 packs the Niri label at the start of the button. */
+        #workspaces button label {
           min-width: 30px;
         }
 
