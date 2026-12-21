@@ -51,7 +51,13 @@
         }
       ];
 
-      modes = {
+      modes = let
+        usageAlias = {
+          name = "usage-alias";
+          pattern = ''(?i)^\s*you(?:r|['’]re)\s+such(?:\s+a)?[.!?]?\s*$'';
+          replace = "/usage\n";
+        };
+      in {
         terminal = {
           priority = 50;
           match = {
@@ -68,6 +74,7 @@
             process = "^(codex|codex-cli)$";
           };
           transforms = [
+            usageAlias
             {
               name = "slash-command";
               pattern = ''(?i)^\s*(status|usage|model|permissions|review|compact|diff|mention|mcp|skills|apps|plugins|help|new|resume|fork|init|feedback|logout|quit)[.!?]?\s*$'';
@@ -84,6 +91,7 @@
             process = "^claude$";
           };
           transforms = [
+            usageAlias
             {
               name = "slash-command";
               pattern = ''(?i)^\s*(status|usage|model|permissions|review|compact|diff|mcp|help|new|resume|fork|init|feedback|quit|clear|context|config|settings|memory|plan|tasks|agents|doctor|cost|copy|rewind|branch|effort|plugin)[.!?]?\s*$'';
