@@ -86,6 +86,7 @@
           ".config/Cantata"
           ".config/chromium"
           ".config/google-chrome"
+          ".config/zen"
           ".config/cosmic"
           ".config/dconf"
           ".config/discord"

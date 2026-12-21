@@ -82,6 +82,7 @@ in
       kitty
       desktop-environment
       firefox
+      zen-browser
       mpv
       zed-editor
     ];

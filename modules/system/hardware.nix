@@ -5,10 +5,7 @@
     environment.systemPackages = [ pkgs.nvtopPackages.full ];
     services.xserver.videoDrivers = [ "nvidia" ];
 
-    home-manager.users.philm = {
-      modules.gui.firefox.nvidiaHardwareDecoding = true;
-      home.sessionVariables.LIBVA_DRIVER_NAME = "nvidia";
-    };
+    home-manager.users.philm.home.sessionVariables.LIBVA_DRIVER_NAME = "nvidia";
   };
 
   flake.modules.nixos.battery = { lib, ... }: {
