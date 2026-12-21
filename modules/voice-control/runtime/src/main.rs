@@ -3406,7 +3406,16 @@ mod tests {
             } else {
                 "Colmap"
             };
-            for input in ["Call map", "CORE MAP", "Carl Mapp", "Carl, Mapp"] {
+            for input in [
+                "Call map",
+                "CORE MAP",
+                "Carl Mapp",
+                "Carl, Mapp",
+                "col map",
+                "Col-map",
+                "core–mapp",
+                "call — map",
+            ] {
                 check(&snapshot, input, colmap, colmap, colmap);
             }
             for input in [

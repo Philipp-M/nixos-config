@@ -23,7 +23,7 @@
         }
         {
           name = "colmap-name";
-          pattern = ''(?i)\b(?:call|core|carl)[,\s]+mapp?\b'';
+          pattern = ''(?i)\b(?:call|core|carl|col)[\s,–—-]+mapp?\b'';
           replace = "Colmap";
         }
         {
