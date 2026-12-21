@@ -68,9 +68,7 @@ in
 
     services.kanata.keyboards.default.devices = [
       "/dev/input/by-id/usb-Logitech_USB_Receiver-if02-event-kbd"
-      # "/dev/input/by-id/usb-Logitech_USB_Keyboard-event-kbd"
-      # "/dev/input/by-id/usb-Input_Club_Infinity_Ergodox_QMK-event-kbd" # ergodox infinity keyboard
-      "/dev/input/by-id/usb-Logitech_USB_Receiver-if02-event-mouse" # mouse
+      "/dev/input/by-id/usb-Input_Club_Infinity_Ergodox_QMK-event-kbd" # ergodox infinity keyboard
     ];
     services.voiceControl.whisperCommand.enable = false;
     services.voiceControl.mouse.enable = true;
@@ -88,8 +86,8 @@ in
         Option "RegistryDwords" "PerfLevelSrc=0x3322; PowerMizerDefaultAC=0x1"
         Option "TripleBuffer" "True"
         Option "Stereo" "0"
-        Option "nvidiaXineramaInfoOrder" "DP-4, DP-2"
-        Option "metamodes" "DP-4: nvidia-auto-select +0+0 { ForceFullCompositionPipeline=On }, DP-2: nvidia-auto-select +3840+0 { ForceFullCompositionPipeline=On }"
+        Option "nvidiaXineramaInfoOrder" "DP-3, DP-2"
+        Option "metamodes" "DP-3: nvidia-auto-select +0+0 { ForceFullCompositionPipeline=On }, DP-2: nvidia-auto-select +3840+0 { ForceFullCompositionPipeline=On }"
         Option "SLI" "Off"
         Option "MultiGPU" "Off"
         Option "BaseMosaic" "off"
