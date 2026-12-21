@@ -16,6 +16,8 @@ in
 
     networking.hostName = "WS02";
 
+    virtualisation.oci-containers.backend = "docker";
+
     hardware = {
       cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
       enableRedistributableFirmware = true;
