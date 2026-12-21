@@ -7,7 +7,7 @@
     ];
 
     home-manager.users.philm.imports = [
-      (import ../../secrets/nix-expressions/firefox.nix inputs)
+      ../../secrets/nix-expressions/firefox.nix
     ];
   };
 

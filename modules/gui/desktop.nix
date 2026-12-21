@@ -1,4 +1,4 @@
-{ config, ... }:
+{ inputs, config, ... }:
 let
   inherit (config.flake.modules) homeManager;
 in
@@ -34,6 +34,7 @@ in
     programs.seahorse.enable = true;
 
     nixpkgs.overlays = [
+      inputs.rycee-firefox-addons.overlays.default
       # "overwrite" xdg-open with handlr
       (final: prev: {
         # very expensive since this invalidates the cache for a lot of (almost all) graphical apps.
