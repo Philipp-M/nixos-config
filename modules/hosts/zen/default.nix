@@ -256,6 +256,12 @@ in
 
     home-manager.users.philm = {
       modules.gui.desktop-environment.wallpaperPath = "/home/philm/wallpaper/current";
+      modules.gui.desktop-environment.wallpaperRotationInterval = null;
+      systemd.user.services.awww-random-image.Service = {
+        Restart = "on-failure";
+        RestartSec = 1;
+      };
+
       services.blueman-applet.enable = true;
     };
 

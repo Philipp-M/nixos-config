@@ -417,11 +417,20 @@ in
   };
 
   flake.modules.homeManager.wallpaper = { config, lib, pkgs, ... }:
+  let
+    inherit (config.modules.gui.desktop-environment) wallpaperPath wallpaperRotationInterval;
+  in
   {
     options.modules.gui.desktop-environment.wallpaperPath = lib.mkOption {
       type = lib.types.str;
       default = "/home/philm/wallpaper/JWST/wallpaper";
       description = "Directory used by awww to select a random wallpaper.";
+    };
+
+    options.modules.gui.desktop-environment.wallpaperRotationInterval = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = "5min";
+      description = "Systemd interval between wallpaper changes, or null to disable periodic rotation.";
     };
 
     config = {
@@ -453,7 +462,7 @@ in
               "SWWW_TRANSITION=fade"
               "SWWW_TRANSITION_FPS=120"
               "SWWW_TRANSITION_STEP=2"
-              "WALLPAPER_PATH=${config.modules.gui.desktop-environment.wallpaperPath}"
+              "WALLPAPER_PATH=${wallpaperPath}"
             ];
             IOSchedulingClass = "idle";
             ExecStart =
@@ -461,7 +470,7 @@ in
                   ${pkgs.awww}/bin/awww img --resize="$RESIZE_TYPE" "$(${pkgs.findutils}/bin/find "$WALLPAPER_PATH" -follow -type f | ${pkgs.coreutils}/bin/shuf -n1)"
                 ''}/bin/awww-random-image";
           };
-          Install.WantedBy = [ "timers.target" ];
+          Install.WantedBy = lib.mkIf (wallpaperRotationInterval != null) [ "timers.target" ];
         };
 
         # This seems to be necessary, as the background is gone after shutting off a monitor
@@ -534,9 +543,9 @@ in
         };
       };
 
-      systemd.user.timers.awww-random-image = {
+      systemd.user.timers.awww-random-image = lib.mkIf (wallpaperRotationInterval != null) {
         Unit.Description = "Periodically change wallpaper using awww";
-        Timer.OnUnitActiveSec = "5min";
+        Timer.OnUnitActiveSec = wallpaperRotationInterval;
         Install.WantedBy = [ "timers.target" ];
       };
     };
