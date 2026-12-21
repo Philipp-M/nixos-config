@@ -2,7 +2,7 @@
   flake.modules.nixos.nvidia = { pkgs, ... }: {
     imports = [ ./_gpu-unlock.nix ];
     hardware.nvidia-container-toolkit.enable = true;
-    environment.systemPackages = [ pkgs.nvtopPackages.full ];
+    environment.systemPackages = [ pkgs.nvtop ];
     services.xserver.videoDrivers = [ "nvidia" ];
 
     home-manager.users.philm.home.sessionVariables.LIBVA_DRIVER_NAME = "nvidia";

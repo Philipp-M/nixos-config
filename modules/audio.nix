@@ -55,6 +55,7 @@
       # Music library
       cantata
       flacon
+      demucs-rs
       picard
     ];
   };
